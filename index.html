@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Balloon Lift Challenge</title>
+  <link rel="stylesheet" href="balloon.css">
+</head>
+<body>
+  <main class="game-shell">
+    <header class="game-heading">
+      <div>
+        <p class="eyebrow">A little sky-high adventure</p>
+        <h1>Balloon Lift <span>Challenge</span></h1>
+      </div>
+      <div class="best-score" aria-label="Game objective">
+        <span class="star" aria-hidden="true">★</span>
+        Reach the golden landing pad
+      </div>
+    </header>
+
+    <section class="game-card" aria-label="Balloon Lift game">
+      <div class="game-topbar">
+        <div class="stat">
+          <span class="stat-label">ALTITUDE</span>
+          <strong id="altitude">0 m</strong>
+        </div>
+        <div class="progress-wrap">
+          <span class="stat-label">CLIMB PROGRESS</span>
+          <div class="progress-track" aria-label="Climb progress">
+            <div class="progress-fill" id="progress-fill"></div>
+          </div>
+        </div>
+        <div class="stat stat-right">
+          <span class="stat-label">WIND</span>
+          <strong id="wind">→</strong>
+        </div>
+      </div>
+
+      <div class="canvas-wrap">
+        <canvas id="game-canvas" width="960" height="540" aria-label="Game field. Use the arrow keys to steer and hold Space to lift.">
+          Your browser does not support HTML canvas.
+        </canvas>
+        <div class="message-panel" id="message-panel">
+          <div class="message-icon" id="message-icon" aria-hidden="true">🎈</div>
+          <h2 id="message-title">Ready to rise?</h2>
+          <p id="message-text">Steer through the clouds and land on the golden pad.</p>
+          <button id="start-button" class="start-button" type="button">Start challenge <span aria-hidden="true">↗</span></button>
+        </div>
+      </div>
+
+      <div class="game-footer">
+        <p><span class="keycap">←</span> <span class="keycap">→</span> Steer <span class="footer-divider">·</span> <span class="keycap wide">SPACE</span> Lift</p>
+        <p class="hint"><span aria-hidden="true">✦</span> Easy does it — drift into a cloud and you’ll tumble!</p>
+      </div>
+
+      <div class="touch-controls" aria-label="Touch controls">
+        <button class="control-button" data-control="left" aria-label="Steer left">←</button>
+        <button class="control-button lift-button" data-control="lift" aria-label="Lift balloon">↑ <span>LIFT</span></button>
+        <button class="control-button" data-control="right" aria-label="Steer right">→</button>
+      </div>
+    </section>
+
+    <footer class="page-note">A tiny game about big dreams <span aria-hidden="true">☁</span></footer>
+  </main>
+  <script src="balloon.js"></script>
+</body>
+</html>

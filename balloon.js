@@ -1,0 +1,332 @@
+// Balloon Lift Challenge
+// The canvas is the playfield; the controls and messages are regular HTML.
+
+const canvas = document.getElementById("game-canvas");
+const context = canvas.getContext("2d");
+const altitudeDisplay = document.getElementById("altitude");
+const windDisplay = document.getElementById("wind");
+const progressFill = document.getElementById("progress-fill");
+const messagePanel = document.getElementById("message-panel");
+const messageIcon = document.getElementById("message-icon");
+const messageTitle = document.getElementById("message-title");
+const messageText = document.getElementById("message-text");
+const startButton = document.getElementById("start-button");
+
+const WIDTH = canvas.width;
+const HEIGHT = canvas.height;
+const START_Y = 475;
+const GOAL_Y = 76;
+const keys = { left: false, right: false, lift: false };
+
+const balloon = {
+  x: WIDTH / 2,
+  y: START_Y,
+  vx: 0,
+  vy: 0,
+  radius: 25
+};
+
+const clouds = [
+  { x: 265, y: 380, width: 104, height: 42, speed: 20, phase: 0.4 },
+  { x: 685, y: 280, width: 116, height: 45, speed: 24, phase: 2.1 },
+  { x: 355, y: 178, width: 108, height: 42, speed: 19, phase: 4.2 }
+];
+
+const backgroundClouds = [
+  { x: 95, y: 115, size: 0.75 },
+  { x: 840, y: 205, size: 0.9 },
+  { x: 130, y: 300, size: 0.65 },
+  { x: 830, y: 430, size: 0.7 }
+];
+
+let gameState = "ready";
+let lastTime = 0;
+let elapsed = 0;
+let wind = 0;
+let animationFrame = 0;
+
+function drawCloud(x, y, width, height, color) {
+  context.fillStyle = color;
+  context.beginPath();
+  context.ellipse(x, y + height * 0.35, width * 0.48, height * 0.36, 0, 0, Math.PI * 2);
+  context.ellipse(x - width * 0.22, y + height * 0.16, width * 0.25, height * 0.38, 0, 0, Math.PI * 2);
+  context.ellipse(x + width * 0.08, y, width * 0.31, height * 0.52, 0, 0, Math.PI * 2);
+  context.ellipse(x + width * 0.31, y + height * 0.18, width * 0.23, height * 0.33, 0, 0, Math.PI * 2);
+  context.fill();
+}
+
+function drawScene() {
+  const sky = context.createLinearGradient(0, 0, 0, HEIGHT);
+  sky.addColorStop(0, "#83d0e9");
+  sky.addColorStop(1, "#d4f1f3");
+  context.fillStyle = sky;
+  context.fillRect(0, 0, WIDTH, HEIGHT);
+
+  // Soft sunlight and distant clouds add depth to the sky.
+  context.fillStyle = "rgba(255, 246, 202, 0.42)";
+  context.beginPath();
+  context.arc(820, 90, 48, 0, Math.PI * 2);
+  context.fill();
+
+  backgroundClouds.forEach((cloud) => {
+    drawCloud(cloud.x, cloud.y, 100 * cloud.size, 44 * cloud.size, "rgba(255, 255, 255, 0.48)");
+  });
+
+  drawGoal();
+  clouds.forEach(drawHazard);
+  drawBalloon();
+  drawGround();
+}
+
+function drawGoal() {
+  context.save();
+  context.setLineDash([6, 6]);
+  context.lineWidth = 2;
+  context.strokeStyle = "rgba(255, 255, 255, 0.65)";
+  context.beginPath();
+  context.moveTo(0, GOAL_Y + 45);
+  context.lineTo(WIDTH, GOAL_Y + 45);
+  context.stroke();
+  context.restore();
+
+  // The landing pad is a small golden platform at the top of the course.
+  context.fillStyle = "#f4b94f";
+  context.beginPath();
+  context.roundRect(WIDTH / 2 - 67, GOAL_Y + 18, 134, 13, 7);
+  context.fill();
+  context.fillStyle = "#ffe39b";
+  context.beginPath();
+  context.roundRect(WIDTH / 2 - 53, GOAL_Y + 18, 106, 4, 3);
+  context.fill();
+
+  context.fillStyle = "rgba(40, 91, 105, 0.66)";
+  context.font = "700 11px 'DM Sans', sans-serif";
+  context.textAlign = "center";
+  context.fillText("LAND HERE", WIDTH / 2, GOAL_Y + 4);
+}
+
+function drawHazard(cloud) {
+  const drift = Math.sin(elapsed * 1.3 + cloud.phase) * 18;
+  drawCloud(cloud.x + drift, cloud.y, cloud.width, cloud.height, "#fffdf9");
+  drawCloud(cloud.x + drift, cloud.y - 2, cloud.width * 0.82, cloud.height * 0.78, "#ffffff");
+  context.fillStyle = "rgba(102, 160, 174, 0.45)";
+  context.beginPath();
+  context.ellipse(cloud.x + drift, cloud.y + 17, cloud.width * 0.29, 4, 0, 0, Math.PI * 2);
+  context.fill();
+}
+
+function drawBalloon() {
+  const bob = gameState === "playing" ? Math.sin(elapsed * 5) * 2 : 0;
+  const x = balloon.x;
+  const y = balloon.y + bob;
+
+  context.save();
+  context.strokeStyle = "#986a58";
+  context.lineWidth = 1.5;
+  context.beginPath();
+  context.moveTo(x - 7, y + 22);
+  context.lineTo(x - 5, y + 49);
+  context.moveTo(x + 7, y + 22);
+  context.lineTo(x + 5, y + 49);
+  context.stroke();
+
+  context.fillStyle = "#b77e57";
+  context.beginPath();
+  context.roundRect(x - 10, y + 46, 20, 15, 3);
+  context.fill();
+  context.fillStyle = "#d49a6c";
+  context.fillRect(x - 7, y + 48, 14, 3);
+
+  const balloonGradient = context.createRadialGradient(x - 9, y - 10, 2, x, y, 31);
+  balloonGradient.addColorStop(0, "#ffb2a1");
+  balloonGradient.addColorStop(0.55, "#ff806b");
+  balloonGradient.addColorStop(1, "#ed5e59");
+  context.fillStyle = balloonGradient;
+  context.beginPath();
+  context.ellipse(x, y, 25, 31, 0, 0, Math.PI * 2);
+  context.fill();
+
+  context.fillStyle = "rgba(255, 255, 255, 0.48)";
+  context.beginPath();
+  context.ellipse(x - 9, y - 9, 4, 9, -0.4, 0, Math.PI * 2);
+  context.fill();
+
+  context.fillStyle = "#df665d";
+  context.beginPath();
+  context.moveTo(x - 5, y + 27);
+  context.lineTo(x + 5, y + 27);
+  context.lineTo(x, y + 35);
+  context.closePath();
+  context.fill();
+
+  // A small puff appears while the player is lifting.
+  if (keys.lift && gameState === "playing") {
+    context.globalAlpha = 0.75;
+    drawCloud(x, y + 67, 25, 13, "#ffffff");
+  }
+  context.restore();
+}
+
+function drawGround() {
+  context.fillStyle = "#8fc98f";
+  context.beginPath();
+  context.moveTo(0, HEIGHT - 8);
+  context.quadraticCurveTo(WIDTH * 0.22, HEIGHT - 28, WIDTH * 0.45, HEIGHT - 8);
+  context.quadraticCurveTo(WIDTH * 0.72, HEIGHT + 3, WIDTH, HEIGHT - 14);
+  context.lineTo(WIDTH, HEIGHT);
+  context.lineTo(0, HEIGHT);
+  context.closePath();
+  context.fill();
+
+  context.fillStyle = "#75b87e";
+  context.fillRect(0, HEIGHT - 5, WIDTH, 5);
+}
+
+function update(deltaTime) {
+  elapsed += deltaTime;
+  wind = Math.sin(elapsed * 0.8) * 22;
+
+  if (gameState !== "playing") return;
+
+  const liftPower = keys.lift ? 420 : 0;
+  const gravity = 145;
+  const steer = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+
+  balloon.vx += (steer * 260 + wind - balloon.vx * 1.25) * deltaTime;
+  balloon.vy += (gravity - liftPower) * deltaTime;
+  balloon.vy = Math.max(-235, Math.min(205, balloon.vy));
+  balloon.x += balloon.vx * deltaTime;
+  balloon.y += balloon.vy * deltaTime;
+
+  balloon.x = Math.max(34, Math.min(WIDTH - 34, balloon.x));
+  balloon.y = Math.max(38, Math.min(START_Y, balloon.y));
+
+  clouds.forEach((cloud) => {
+    cloud.x += cloud.speed * deltaTime;
+    if (cloud.x > WIDTH + cloud.width) cloud.x = -cloud.width;
+  });
+
+  checkCollisions();
+  updateDisplays();
+}
+
+function checkCollisions() {
+  for (const cloud of clouds) {
+    const cloudX = cloud.x + Math.sin(elapsed * 1.3 + cloud.phase) * 18;
+    const dx = balloon.x - cloudX;
+    const dy = balloon.y - cloud.y;
+    const hitWidth = cloud.width * 0.36 + balloon.radius * 0.65;
+    const hitHeight = cloud.height * 0.42 + balloon.radius * 0.72;
+
+    if ((dx * dx) / (hitWidth * hitWidth) + (dy * dy) / (hitHeight * hitHeight) < 1) {
+      finishGame(false);
+      return;
+    }
+  }
+
+  const inLandingZone = Math.abs(balloon.x - WIDTH / 2) < 75;
+  if (balloon.y <= GOAL_Y + 35 && inLandingZone && balloon.vy < 65) {
+    finishGame(true);
+    return;
+  }
+
+  if (balloon.y <= 38 && !inLandingZone) {
+    balloon.y = 39;
+    balloon.vy = Math.max(20, balloon.vy);
+  }
+
+  if (balloon.y >= START_Y && balloon.vy > 100) {
+    finishGame(false);
+  }
+}
+
+function updateDisplays() {
+  const progress = Math.max(0, Math.min(1, (START_Y - balloon.y) / (START_Y - GOAL_Y)));
+  const altitude = Math.round(progress * 1000);
+  altitudeDisplay.textContent = `${altitude} m`;
+  progressFill.style.width = `${Math.round(progress * 100)}%`;
+  windDisplay.textContent = wind > 4 ? "→" : wind < -4 ? "←" : "↔";
+}
+
+function showMessage(icon, title, text, buttonText) {
+  messageIcon.textContent = icon;
+  messageTitle.textContent = title;
+  messageText.textContent = text;
+  startButton.innerHTML = `${buttonText} <span aria-hidden="true">↗</span>`;
+  messagePanel.hidden = false;
+}
+
+function finishGame(won) {
+  gameState = won ? "won" : "lost";
+  keys.left = false;
+  keys.right = false;
+  keys.lift = false;
+
+  if (won) {
+    showMessage("🏆", "Sky high! You made it!", "A perfect landing on the golden pad. Ready for another flight?", "Play again");
+  } else {
+    showMessage("💨", "Whoops — cloud bump!", "A gentle lift and a little steering will get you there. Give it another go!", "Try again");
+  }
+}
+
+function startGame() {
+  balloon.x = WIDTH / 2;
+  balloon.y = START_Y;
+  balloon.vx = 0;
+  balloon.vy = 0;
+  elapsed = 0;
+  clouds[0].x = 265;
+  clouds[1].x = 685;
+  clouds[2].x = 355;
+  keys.left = false;
+  keys.right = false;
+  keys.lift = false;
+  gameState = "playing";
+  messagePanel.hidden = true;
+  updateDisplays();
+}
+
+function gameLoop(timestamp) {
+  const deltaTime = Math.min((timestamp - lastTime) / 1000 || 0, 0.033);
+  lastTime = timestamp;
+  update(deltaTime);
+  drawScene();
+  animationFrame = requestAnimationFrame(gameLoop);
+}
+
+function setKey(key, isPressed) {
+  if (key === "ArrowLeft" || key.toLowerCase() === "a") keys.left = isPressed;
+  if (key === "ArrowRight" || key.toLowerCase() === "d") keys.right = isPressed;
+  if (key === " " || key === "ArrowUp" || key.toLowerCase() === "w") keys.lift = isPressed;
+}
+
+document.addEventListener("keydown", (event) => {
+  if (["ArrowLeft", "ArrowRight", "ArrowUp", " "].includes(event.key)) event.preventDefault();
+  setKey(event.key, true);
+});
+
+document.addEventListener("keyup", (event) => {
+  setKey(event.key, false);
+});
+
+startButton.addEventListener("click", startGame);
+
+document.querySelectorAll("[data-control]").forEach((button) => {
+  const control = button.dataset.control;
+  const press = (event) => {
+    event.preventDefault();
+    keys[control] = true;
+    if (gameState === "ready") startGame();
+  };
+  const release = () => {
+    keys[control] = false;
+  };
+
+  button.addEventListener("pointerdown", press);
+  button.addEventListener("pointerup", release);
+  button.addEventListener("pointercancel", release);
+  button.addEventListener("pointerleave", release);
+});
+
+updateDisplays();
+animationFrame = requestAnimationFrame(gameLoop);
