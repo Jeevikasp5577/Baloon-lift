@@ -72,13 +72,48 @@ function drawScene() {
     drawCloud(cloud.x, cloud.y, 100 * cloud.size, 44 * cloud.size, "rgba(255, 255, 255, 0.48)");
   });
 
+  drawWalls();
   drawGoal();
   clouds.forEach(drawHazard);
-  drawBalloon();
   drawGround();
+  drawStartZone();
+  drawBalloon();
+}
+
+function drawWalls() {
+  const wallWidth = 17;
+
+  context.fillStyle = "rgba(62, 151, 181, 0.24)";
+  context.fillRect(0, 0, wallWidth, HEIGHT);
+  context.fillRect(WIDTH - wallWidth, 0, wallWidth, HEIGHT);
+
+  context.fillStyle = "rgba(255, 255, 255, 0.62)";
+  context.fillRect(wallWidth - 4, 0, 4, HEIGHT);
+  context.fillRect(WIDTH - wallWidth, 0, 4, HEIGHT);
+
+  context.save();
+  context.setLineDash([5, 9]);
+  context.lineWidth = 2;
+  context.strokeStyle = "rgba(255, 255, 255, 0.58)";
+  context.beginPath();
+  context.moveTo(wallWidth / 2, 0);
+  context.lineTo(wallWidth / 2, HEIGHT);
+  context.moveTo(WIDTH - wallWidth / 2, 0);
+  context.lineTo(WIDTH - wallWidth / 2, HEIGHT);
+  context.stroke();
+  context.restore();
 }
 
 function drawGoal() {
+  const targetWidth = 150;
+  const targetX = WIDTH / 2 - targetWidth / 2;
+
+  context.fillStyle = "rgba(255, 215, 112, 0.18)";
+  context.fillRect(targetX, GOAL_Y + 18, targetWidth, 38);
+  context.fillStyle = "rgba(255, 255, 255, 0.72)";
+  context.fillRect(targetX, GOAL_Y + 18, 3, 38);
+  context.fillRect(targetX + targetWidth - 3, GOAL_Y + 18, 3, 38);
+
   context.save();
   context.setLineDash([6, 6]);
   context.lineWidth = 2;
@@ -103,6 +138,26 @@ function drawGoal() {
   context.font = "700 11px 'DM Sans', sans-serif";
   context.textAlign = "center";
   context.fillText("LAND HERE", WIDTH / 2, GOAL_Y + 4);
+}
+
+function drawStartZone() {
+  const zoneY = HEIGHT - 63;
+
+  context.fillStyle = "rgba(91, 178, 126, 0.22)";
+  context.beginPath();
+  context.roundRect(WIDTH / 2 - 72, zoneY, 144, 39, 12);
+  context.fill();
+
+  context.strokeStyle = "rgba(255, 255, 255, 0.72)";
+  context.lineWidth = 2;
+  context.setLineDash([5, 4]);
+  context.stroke();
+  context.setLineDash([]);
+
+  context.fillStyle = "rgba(47, 111, 77, 0.8)";
+  context.font = "700 10px 'DM Sans', sans-serif";
+  context.textAlign = "center";
+  context.fillText("START ZONE", WIDTH / 2, zoneY + 25);
 }
 
 function drawHazard(cloud) {

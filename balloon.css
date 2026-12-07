@@ -159,8 +159,10 @@ h1 span {
 
 canvas {
   display: block;
-  width: 100%;
+  width: min(100%, calc(62vh * 16 / 9));
+  max-width: 960px;
   height: auto;
+  margin: 0 auto;
   aspect-ratio: 16 / 9;
 }
 
