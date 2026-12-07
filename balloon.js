@@ -315,8 +315,8 @@ document.querySelectorAll("[data-control]").forEach((button) => {
   const control = button.dataset.control;
   const press = (event) => {
     event.preventDefault();
-    keys[control] = true;
     if (gameState === "ready") startGame();
+    keys[control] = true;
   };
   const release = () => {
     keys[control] = false;
