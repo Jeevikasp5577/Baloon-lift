@@ -543,6 +543,10 @@ function releaseAttachedObject() {
   selectedObject = attachedObject;
   attachedObject = null;
   updateAttachmentControls();
+
+  if (gameState === "ready") {
+    showMessage("🎈", "Balloon released", "Select an object and attach it, or start the challenge when you’re ready.", "Start challenge");
+  }
 }
 
 function showMessage(icon, title, text, buttonText) {
@@ -643,7 +647,9 @@ attachmentButton.addEventListener("click", () => {
 
   attachedObject = selectedObject;
   attachmentSide = selectedObject.x < balloon.x ? -1 : 1;
-  if (gameState === "ready") startGame();
+  if (gameState === "ready") {
+    showMessage("🎈", "Balloon attached!", "Your object is tied to the balloon. Start the challenge when you’re ready.", "Start challenge");
+  }
   updateAttachmentControls();
 });
 

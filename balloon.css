@@ -179,6 +179,7 @@ canvas {
   text-align: center;
   transform: translate(-50%, -50%);
   backdrop-filter: blur(8px);
+  pointer-events: none;
 }
 
 .message-panel[hidden] {
@@ -216,6 +217,7 @@ canvas {
   font-size: 13px;
   font-weight: 800;
   transition: transform 120ms ease, box-shadow 120ms ease;
+  pointer-events: auto;
 }
 
 .start-button span {
