@@ -13,9 +13,12 @@
         <p class="eyebrow">A little sky-high adventure</p>
         <h1>Balloon Lift <span>Challenge</span></h1>
       </div>
-      <div class="best-score" aria-label="Current game level">
-        <span class="star" aria-hidden="true">★</span>
-        <span id="level-badge">Level 1 · Easy lift</span>
+      <div class="heading-actions">
+        <div class="best-score" aria-label="Current game level">
+          <span class="star" aria-hidden="true">★</span>
+          <span id="level-badge">Level 1 · Easy lift</span>
+        </div>
+        <button id="main-menu-button" class="menu-button" type="button">Main menu</button>
       </div>
     </header>
 
@@ -72,7 +75,31 @@
           <div class="message-icon" id="message-icon" aria-hidden="true">🎈</div>
           <h2 id="message-title">Ready to rise?</h2>
           <p id="message-text">Choose an object, attach a balloon, and lift it to its target.</p>
-          <button id="start-button" class="start-button" type="button">Start challenge <span aria-hidden="true">↗</span></button>
+          <div class="message-actions">
+            <button id="start-button" class="start-button" type="button">Start challenge <span aria-hidden="true">↗</span></button>
+            <button id="secondary-button" class="secondary-button" type="button" hidden></button>
+          </div>
+        </div>
+        <div class="message-panel main-menu-panel" id="main-menu-panel" hidden>
+          <div class="message-icon" aria-hidden="true">🎈</div>
+          <h2>Main menu</h2>
+          <p id="main-menu-summary">Choose a level to begin your challenge.</p>
+          <div class="menu-actions">
+            <button id="menu-primary-button" class="start-button" type="button">Start game <span aria-hidden="true">↗</span></button>
+            <button id="menu-restart-button" class="secondary-button" type="button">Restart game</button>
+          </div>
+          <button id="level-select-toggle" class="level-select-toggle" type="button">Choose level</button>
+          <div id="level-select" class="level-select" hidden>
+            <button class="level-select-button" type="button" data-level-select="1">
+              <span>Level 1 · Easy lift</span><span class="level-select-status"></span>
+            </button>
+            <button class="level-select-button" type="button" data-level-select="2">
+              <span>Level 2 · Heavy lift</span><span class="level-select-status"></span>
+            </button>
+            <button class="level-select-button" type="button" data-level-select="3">
+              <span>Level 3 · Cloud rush</span><span class="level-select-status"></span>
+            </button>
+          </div>
         </div>
       </div>
 

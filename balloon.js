@@ -16,6 +16,7 @@ const messageIcon = document.getElementById("message-icon");
 const messageTitle = document.getElementById("message-title");
 const messageText = document.getElementById("message-text");
 const startButton = document.getElementById("start-button");
+const secondaryButton = document.getElementById("secondary-button");
 const objectStatus = document.getElementById("object-status");
 const attachmentButton = document.getElementById("attachment-button");
 const releaseButton = document.getElementById("release-button");
@@ -24,6 +25,13 @@ const levelName = document.getElementById("level-name");
 const targetHeightDisplay = document.getElementById("target-height");
 const levelDescription = document.getElementById("level-description");
 const objectProgressDisplay = document.getElementById("object-progress");
+const mainMenuButton = document.getElementById("main-menu-button");
+const mainMenuPanel = document.getElementById("main-menu-panel");
+const mainMenuSummary = document.getElementById("main-menu-summary");
+const menuPrimaryButton = document.getElementById("menu-primary-button");
+const menuRestartButton = document.getElementById("menu-restart-button");
+const levelSelectToggle = document.getElementById("level-select-toggle");
+const levelSelect = document.getElementById("level-select");
 
 const WIDTH = canvas.width;
 const HEIGHT = canvas.height;
@@ -117,6 +125,9 @@ let wind = 0;
 let animationFrame = 0;
 let currentLevel = 1;
 let score = 0;
+let completedLevels = new Set();
+let scoredDeliveries = new Set();
+let highestUnlockedLevel = 1;
 let remainingTime = LEVEL_TWO_DURATION;
 let balloonsRemaining = BALLOON_STOCK;
 let levelCompleted = false;
@@ -125,6 +136,8 @@ let selectedObject = null;
 let attachedObject = null;
 let attachedBalloonCount = 0;
 let attachmentSide = 1;
+let menuReturnState = null;
+let autoAdvanceTimeout = null;
 
 function makeLevelObjects(templates) {
   return templates.map((object) => ({
@@ -748,6 +761,11 @@ function drawGround() {
 }
 
 function update(deltaTime) {
+  if (gameState === "menu" || gameState === "complete" || gameState === "won" || gameState === "lost") {
+    updateDisplays();
+    return;
+  }
+
   elapsed += deltaTime;
   wind = Math.sin(elapsed * 0.8) * 22;
   clouds.forEach((cloud) => {
@@ -1451,7 +1469,7 @@ function updateLevelInfo() {
   } else {
     levelBadge.textContent = "Level 3 · Cloud rush";
     levelName.textContent = "LEVEL 3 · CLOUD RUSH";
-    levelDescription.textContent = "Lift the sky crate and cargo through faster clouds before time runs out.";
+    levelDescription.textContent = "Lift all three objects through faster clouds before time runs out.";
   }
   updateTargetHeightDisplay();
   updateObjectProgress();
@@ -1510,7 +1528,11 @@ function checkLevelCompletion() {
     object.y = targetY;
     object.falling = false;
     object.completed = true;
-    score += SCORE_PER_DELIVERY;
+    const deliveryKey = `${currentLevel}:${object.label}`;
+    if (!scoredDeliveries.has(deliveryKey)) {
+      score += SCORE_PER_DELIVERY;
+      scoredDeliveries.add(deliveryKey);
+    }
     object.vx = 0;
     object.vy = 0;
     object.platformId = null;
@@ -1540,6 +1562,8 @@ function checkLevelCompletion() {
 
   levelCompleted = true;
   gameState = "complete";
+  completedLevels.add(currentLevel);
+  highestUnlockedLevel = Math.min(3, Math.max(highestUnlockedLevel, currentLevel + 1));
   waitingForNextObject = false;
   keys.left = false;
   keys.right = false;
@@ -1547,17 +1571,43 @@ function checkLevelCompletion() {
   updateAttachmentControls();
 
   if (currentLevel === 1) {
-    showMessage("🏅", "You win! Level 1 complete.", "Every object reached its target. Ready for a heavier challenge?", "Continue to Level 2", "continue");
+    showMessage(
+      "🏅",
+      "You win! Level 1 complete.",
+      "Every object reached its target. Level 2 starts automatically in a few seconds.",
+      "Continue to Level 2",
+      "continue",
+      "Main menu",
+      "main-menu"
+    );
+    scheduleAutomaticAdvance(2);
   } else if (currentLevel === 2) {
-    showMessage("🏆", "You win! Level 2 complete.", "All three objects reached their target heights. Ready for the cloud rush?", "Continue to Level 3", "continue-level-3");
+    showMessage(
+      "🏆",
+      "You win! Level 2 complete.",
+      "All three objects reached their target heights. Level 3 starts automatically in a few seconds.",
+      "Continue to Level 3",
+      "continue-level-3",
+      "Main menu",
+      "main-menu"
+    );
+    scheduleAutomaticAdvance(3);
   } else {
-    showMessage("🏆", "You win! Level 3 complete.", "Every object reached its target height. Incredible lifting!", "Replay Level 3", "replay");
+    showMessage(
+      "🏆",
+      "All three levels complete!",
+      `Every object reached its target. Total score: ${score.toLocaleString()} · Levels completed: ${completedLevels.size}/3.`,
+      "Restart game",
+      "restart-game",
+      "Replay Level 3",
+      "replay-level"
+    );
   }
 }
 
-function loadLevel(level, resetScore = false) {
+function loadLevel(level) {
   const config = getLevelConfig(level);
-  if (resetScore) score = 0;
+  cancelAutomaticAdvance();
   currentLevel = level;
   remainingTime = config.duration;
   balloonsRemaining = BALLOON_STOCK;
@@ -1578,6 +1628,8 @@ function loadLevel(level, resetScore = false) {
   levelCompleted = false;
   waitingForNextObject = false;
   gameState = "ready";
+  menuReturnState = null;
+  mainMenuPanel.hidden = true;
   updateLevelInfo();
   updateDisplays();
   updateAttachmentControls();
@@ -1586,10 +1638,10 @@ function loadLevel(level, resetScore = false) {
     "🎈",
     level === 1 ? "Ready to rise?" : `Level ${level} ready!`,
     level === 1
-      ? "Use your 4 balloons wisely: attach them to the light box and raise it to 300 m."
+      ? "Use your 4 balloons wisely to lift all three objects to their targets: 300 m, 450 m, and 600 m."
       : level === 2
-        ? "Use your 4 balloons wisely to lift the heavy box to 650 m and avoid moving platforms."
-        : "Use two balloons for the heavy sky crate, then deliver every object before time runs out.",
+        ? "Use your 4 balloons to deliver all three objects, avoid moving platforms, and beat the 60-second timer."
+        : "Use two balloons for the heavy sky crate, then guide all three objects to their targets before time runs out.",
     "Start challenge"
   );
 }
@@ -1613,6 +1665,7 @@ function findObjectAt(x, y) {
 function updateAttachmentControls() {
   balloonsRemainingDisplay.textContent = balloonsRemaining;
   updateTargetHeightDisplay();
+  const canManageBalloons = gameState === "ready" || gameState === "playing";
 
   if (attachedObject) {
     const balloonWord = attachedBalloonCount === 1 ? "balloon" : "balloons";
@@ -1622,14 +1675,17 @@ function updateAttachmentControls() {
       : attachedBalloonCount < MAX_ATTACHED_BALLOONS
         ? `Add balloon (${attachedBalloonCount}/${MAX_ATTACHED_BALLOONS})`
         : `Max balloons (${MAX_ATTACHED_BALLOONS})`;
-    attachmentButton.disabled = balloonsRemaining === 0 || attachedBalloonCount >= MAX_ATTACHED_BALLOONS;
+    attachmentButton.disabled = !canManageBalloons
+      || balloonsRemaining === 0
+      || attachedBalloonCount >= MAX_ATTACHED_BALLOONS;
     releaseButton.hidden = false;
+    releaseButton.disabled = !canManageBalloons;
   } else if (selectedObject) {
     objectStatus.textContent = balloonsRemaining > 0
       ? `Selected ${selectedObject.label} (${selectedObject.mass} wt), target ${selectedObject.targetHeight} m. Attach a balloon.`
       : `No balloons remain to attach to the ${selectedObject.label}.`;
     attachmentButton.textContent = balloonsRemaining > 0 ? "Attach balloon" : "No balloons left";
-    attachmentButton.disabled = balloonsRemaining === 0;
+    attachmentButton.disabled = !canManageBalloons || balloonsRemaining === 0;
     releaseButton.hidden = true;
   } else {
     objectStatus.textContent = levelCompleted
@@ -1664,32 +1720,70 @@ function releaseAttachedObject() {
   }
 }
 
-function showMessage(icon, title, text, buttonText, action = "start") {
+function showMessage(
+  icon,
+  title,
+  text,
+  buttonText,
+  action = "start",
+  secondaryText = "",
+  secondaryAction = ""
+) {
   messageIcon.textContent = icon;
   messageTitle.textContent = title;
   messageText.textContent = text;
   startButton.innerHTML = `${buttonText} <span aria-hidden="true">↗</span>`;
   startButton.dataset.action = action;
+  secondaryButton.textContent = secondaryText;
+  secondaryButton.dataset.action = secondaryAction;
+  secondaryButton.hidden = !secondaryText;
   messagePanel.hidden = false;
 }
 
 function finishGame(won, reason = "hazard") {
+  cancelAutomaticAdvance();
   gameState = won ? "won" : "lost";
   keys.left = false;
   keys.right = false;
   keys.lift = false;
 
   if (won) {
-    showMessage("🏆", "You win!", "A perfect landing on the golden pad. Ready for another flight?", "Play again", "replay");
+    showMessage(
+      "🏆",
+      "You win!",
+      "A perfect landing on the golden pad. Ready for another flight?",
+      "Replay level",
+      "replay-level",
+      "Main menu",
+      "main-menu"
+    );
   } else if (reason === "time") {
-    showMessage("⏰", "You lose — time's up!", `The Level ${currentLevel} countdown reached zero. Try again and deliver every object faster!`, `Retry Level ${currentLevel}`, "replay");
+    showMessage(
+      "⏰",
+      "You lose — time's up!",
+      `The Level ${currentLevel} countdown reached zero. Try again and deliver every object faster!`,
+      `Retry Level ${currentLevel}`,
+      "replay-level",
+      "Main menu",
+      "main-menu"
+    );
   } else {
-    showMessage("💨", "You lose — cloud bump!", "A gentle lift and a little steering will get you there. Give it another go!", `Retry Level ${currentLevel}`, "replay");
+    showMessage(
+      "💨",
+      "You lose — cloud bump!",
+      "A gentle lift and a little steering will get you there. Give it another go!",
+      `Retry Level ${currentLevel}`,
+      "replay-level",
+      "Main menu",
+      "main-menu"
+    );
   }
+  updateAttachmentControls();
   updateDisplays();
 }
 
 function startGame() {
+  cancelAutomaticAdvance();
   balloon.x = WIDTH / 2;
   balloon.y = START_Y;
   balloon.vx = 0;
@@ -1702,8 +1796,128 @@ function startGame() {
   keys.right = false;
   keys.lift = false;
   gameState = "playing";
+  mainMenuPanel.hidden = true;
   messagePanel.hidden = true;
   updateDisplays();
+}
+
+function cancelAutomaticAdvance() {
+  if (autoAdvanceTimeout !== null) {
+    window.clearTimeout(autoAdvanceTimeout);
+    autoAdvanceTimeout = null;
+  }
+}
+
+function scheduleAutomaticAdvance(nextLevel) {
+  cancelAutomaticAdvance();
+  autoAdvanceTimeout = window.setTimeout(() => {
+    autoAdvanceTimeout = null;
+    if (gameState === "complete" && currentLevel + 1 === nextLevel) {
+      loadLevel(nextLevel);
+    }
+  }, 4000);
+}
+
+function restartGame() {
+  cancelAutomaticAdvance();
+  score = 0;
+  completedLevels.clear();
+  scoredDeliveries.clear();
+  highestUnlockedLevel = 1;
+  loadLevel(1);
+}
+
+function openMainMenu(initial = false) {
+  if (gameState === "menu") return;
+
+  cancelAutomaticAdvance();
+  menuReturnState = initial ? null : gameState;
+  keys.left = false;
+  keys.right = false;
+  keys.lift = false;
+  gameState = "menu";
+  messagePanel.hidden = true;
+  mainMenuPanel.hidden = false;
+  levelSelect.hidden = true;
+  updateAttachmentControls();
+  updateMainMenu();
+}
+
+function updateMainMenu() {
+  mainMenuSummary.textContent =
+    `Score ${score.toLocaleString()} · Levels completed ${completedLevels.size}/3 · Level ${highestUnlockedLevel} unlocked`;
+
+  if (menuReturnState === null) {
+    menuPrimaryButton.textContent = "Start game";
+    menuPrimaryButton.dataset.action = "new-game";
+    menuRestartButton.hidden = true;
+  } else if (menuReturnState === "playing") {
+    menuPrimaryButton.textContent = "Resume challenge";
+    menuPrimaryButton.dataset.action = "resume";
+    menuRestartButton.hidden = false;
+  } else if (menuReturnState === "ready") {
+    menuPrimaryButton.textContent = `Return to Level ${currentLevel}`;
+    menuPrimaryButton.dataset.action = "resume";
+    menuRestartButton.hidden = false;
+  } else if (menuReturnState === "complete" && currentLevel < 3) {
+    menuPrimaryButton.textContent = `Continue to Level ${currentLevel + 1}`;
+    menuPrimaryButton.dataset.action = "advance";
+    menuRestartButton.hidden = false;
+  } else {
+    menuPrimaryButton.textContent = "Return to results";
+    menuPrimaryButton.dataset.action = "resume";
+    menuRestartButton.hidden = false;
+  }
+
+  levelSelectToggle.textContent = levelSelect.hidden ? "Choose level" : "Hide levels";
+  document.querySelectorAll("[data-level-select]").forEach((button) => {
+    const level = Number(button.dataset.levelSelect);
+    const status = button.querySelector(".level-select-status");
+    button.disabled = level > highestUnlockedLevel;
+    status.textContent = completedLevels.has(level)
+      ? "Complete"
+      : level <= highestUnlockedLevel
+        ? "Unlocked"
+        : "Locked";
+  });
+}
+
+function closeMainMenu() {
+  if (menuReturnState === null) return;
+
+  gameState = menuReturnState;
+  menuReturnState = null;
+  mainMenuPanel.hidden = true;
+  messagePanel.hidden = gameState === "playing";
+  updateDisplays();
+  updateAttachmentControls();
+}
+
+function handleMessageAction(action) {
+  if (action === "continue") {
+    loadLevel(2);
+  } else if (action === "continue-level-3") {
+    loadLevel(3);
+  } else if (action === "replay" || action === "replay-level") {
+    loadLevel(currentLevel);
+  } else if (action === "restart-game") {
+    restartGame();
+  } else if (action === "main-menu") {
+    openMainMenu();
+  } else {
+    startGame();
+  }
+}
+
+function handleMenuAction() {
+  const action = menuPrimaryButton.dataset.action;
+  if (action === "new-game") {
+    restartGame();
+  } else if (action === "advance") {
+    loadLevel(currentLevel + 1);
+  } else {
+    closeMainMenu();
+  }
 }
 
 function gameLoop(timestamp) {
@@ -1715,6 +1929,7 @@ function gameLoop(timestamp) {
 }
 
 function setKey(key, isPressed) {
+  if (gameState !== "playing") return;
   if (key === "ArrowLeft" || key.toLowerCase() === "a") keys.left = isPressed;
   if (key === "ArrowRight" || key.toLowerCase() === "d") keys.right = isPressed;
   if (key === " " || key === "ArrowUp" || key.toLowerCase() === "w") keys.lift = isPressed;
@@ -1730,19 +1945,31 @@ document.addEventListener("keyup", (event) => {
 });
 
 startButton.addEventListener("click", () => {
-  const action = startButton.dataset.action;
-  if (action === "continue") {
-    loadLevel(2);
-  } else if (action === "continue-level-3") {
-    loadLevel(3);
-  } else if (action === "replay") {
-    loadLevel(currentLevel, true);
-  } else {
-    startGame();
-  }
+  handleMessageAction(startButton.dataset.action);
+});
+
+secondaryButton.addEventListener("click", () => {
+  handleMessageAction(secondaryButton.dataset.action);
+});
+
+mainMenuButton.addEventListener("click", () => openMainMenu());
+menuPrimaryButton.addEventListener("click", handleMenuAction);
+menuRestartButton.addEventListener("click", restartGame);
+levelSelectToggle.addEventListener("click", () => {
+  levelSelect.hidden = !levelSelect.hidden;
+  updateMainMenu();
+});
+
+document.querySelectorAll("[data-level-select]").forEach((button) => {
+  button.addEventListener("click", () => {
+    const level = Number(button.dataset.levelSelect);
+    if (level > highestUnlockedLevel) return;
+    loadLevel(level);
+  });
 });
 
 canvas.addEventListener("click", (event) => {
+  if (gameState !== "ready" && gameState !== "playing") return;
   const bounds = canvas.getBoundingClientRect();
   const x = ((event.clientX - bounds.left) / bounds.width) * WIDTH;
   const y = ((event.clientY - bounds.top) / bounds.height) * HEIGHT;
@@ -1810,6 +2037,7 @@ document.querySelectorAll("[data-control]").forEach((button) => {
   const press = (event) => {
     event.preventDefault();
     if (gameState === "ready") startGame();
+    if (gameState !== "playing") return;
     keys[control] = true;
   };
   const release = () => {
@@ -1825,4 +2053,5 @@ document.querySelectorAll("[data-control]").forEach((button) => {
 updateDisplays();
 updateLevelInfo();
 updateAttachmentControls();
+openMainMenu(true);
 animationFrame = requestAnimationFrame(gameLoop);
