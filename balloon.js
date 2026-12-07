@@ -130,7 +130,7 @@ function drawScene() {
   });
 
   drawWalls();
-  drawGoal();
+  if (currentLevel > 1) drawGoal();
   drawTargetHeight();
   clouds.forEach(drawHazard);
   floatingObjects.forEach((object) => {
