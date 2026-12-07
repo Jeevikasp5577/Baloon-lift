@@ -13,11 +13,15 @@ const messageText = document.getElementById("message-text");
 const startButton = document.getElementById("start-button");
 const objectStatus = document.getElementById("object-status");
 const attachmentButton = document.getElementById("attachment-button");
+const releaseButton = document.getElementById("release-button");
 
 const WIDTH = canvas.width;
 const HEIGHT = canvas.height;
 const START_Y = 475;
 const GOAL_Y = 76;
+const MAX_ATTACHED_BALLOONS = 4;
+const BALLOON_LIFT_FORCE = 420;
+const HELPER_BALLOON_LIFT_FORCE = 190;
 const keys = { left: false, right: false, lift: false };
 
 const balloon = {
@@ -43,10 +47,11 @@ const backgroundClouds = [
 ];
 
 const floatingObjects = [
-  { type: "star", x: 140, y: 220, size: 21, color: "#ffd166", phase: 0.5, mass: 0.12, falling: false, vx: 0, vy: 0 },
-  { type: "box", x: 790, y: 355, size: 30, color: "#72c8e8", accent: "#ff9f68", phase: 1.8, mass: 0.35, falling: false, vx: 0, vy: 0 },
-  { type: "star", x: 775, y: 150, size: 16, color: "#b28dff", phase: 3.1, mass: 0.1, falling: false, vx: 0, vy: 0 },
-  { type: "box", x: 165, y: 420, size: 23, color: "#ff8fa3", accent: "#ffe082", phase: 4.4, mass: 0.28, falling: false, vx: 0, vy: 0 }
+  { type: "star", label: "small star", x: 140, y: 220, size: 21, color: "#ffd166", phase: 0.5, mass: 0.1, falling: false, vx: 0, vy: 0 },
+  { type: "box", label: "heavy box", x: 790, y: 355, size: 36, color: "#72c8e8", accent: "#ff9f68", phase: 1.8, mass: 2.2, falling: false, vx: 0, vy: 0 },
+  { type: "star", label: "tiny star", x: 775, y: 150, size: 16, color: "#b28dff", phase: 3.1, mass: 0.08, falling: false, vx: 0, vy: 0 },
+  { type: "box", label: "light box", x: 165, y: 420, size: 23, color: "#ff8fa3", accent: "#ffe082", phase: 4.4, mass: 0.25, falling: false, vx: 0, vy: 0 },
+  { type: "box", label: "tiny box", x: 575, y: 420, size: 20, color: "#8bd1a8", accent: "#fff0a3", phase: 2.9, mass: 0.18, falling: false, vx: 0, vy: 0 }
 ];
 
 let gameState = "ready";
@@ -56,6 +61,7 @@ let wind = 0;
 let animationFrame = 0;
 let selectedObject = null;
 let attachedObject = null;
+let attachedBalloonCount = 0;
 let attachmentSide = 1;
 
 function drawCloud(x, y, width, height, color) {
@@ -95,6 +101,7 @@ function drawScene() {
   drawStartZone();
   drawAttachedConnection();
   drawBalloon();
+  drawHelperBalloons();
   if (attachedObject) drawFloatingObject(attachedObject);
 }
 
@@ -245,6 +252,60 @@ function drawAttachedConnection() {
   context.moveTo(startX, startY);
   context.quadraticCurveTo((startX + endX) / 2, startY + 10, endX, position.y);
   context.stroke();
+}
+
+function drawHelperBalloons() {
+  if (!attachedObject || attachedBalloonCount < 2) return;
+
+  const objectPosition = getObjectPosition(attachedObject);
+  const colors = ["#76cbe8", "#b28dff", "#83d4aa"];
+
+  for (let index = 1; index < attachedBalloonCount; index += 1) {
+    const side = index % 2 === 1 ? -1 : 1;
+    const row = Math.ceil(index / 2) - 1;
+    const radius = 17;
+    const spread = 45 + row * 22;
+    const x = Math.max(radius + 18, Math.min(WIDTH - radius - 18, balloon.x + side * spread));
+    const preferredY = balloon.y - 52 - row * 25;
+    const y = preferredY > radius + 8 ? preferredY : balloon.y + row * 28;
+    const color = colors[(index - 1) % colors.length];
+
+    context.strokeStyle = "rgba(108, 91, 83, 0.8)";
+    context.lineWidth = 1.5;
+    context.beginPath();
+    context.moveTo(x, y + 18);
+    context.quadraticCurveTo(x, objectPosition.y - 35, objectPosition.x, objectPosition.y - getObjectRadius(attachedObject));
+    context.stroke();
+
+    drawHelperBalloon(x, y, radius, color);
+  }
+}
+
+function drawHelperBalloon(x, y, radius, color) {
+  context.save();
+  const gradient = context.createRadialGradient(x - 6, y - 8, 2, x, y, radius + 5);
+  gradient.addColorStop(0, "#ffffff");
+  gradient.addColorStop(0.25, color);
+  gradient.addColorStop(1, color);
+  context.fillStyle = gradient;
+  context.beginPath();
+  context.ellipse(x, y, radius, radius + 5, 0, 0, Math.PI * 2);
+  context.fill();
+
+  context.fillStyle = "rgba(255, 255, 255, 0.6)";
+  context.beginPath();
+  context.ellipse(x - 6, y - 7, 3, 6, -0.4, 0, Math.PI * 2);
+  context.fill();
+  drawBalloonFace(x, y, 0.72);
+
+  context.fillStyle = color;
+  context.beginPath();
+  context.moveTo(x - 4, y + radius - 2);
+  context.lineTo(x + 4, y + radius - 2);
+  context.lineTo(x, y + radius + 5);
+  context.closePath();
+  context.fill();
+  context.restore();
 }
 
 function getObjectPosition(object) {
@@ -406,23 +467,23 @@ function drawBasketSprite(x, y) {
   context.fillRect(x - 3, y + 49, 6, 9);
 }
 
-function drawBalloonFace(x, y) {
+function drawBalloonFace(x, y, scale = 1) {
   context.fillStyle = "#623f49";
   context.beginPath();
-  context.arc(x - 7, y + 2, 2, 0, Math.PI * 2);
-  context.arc(x + 7, y + 2, 2, 0, Math.PI * 2);
+  context.arc(x - 7 * scale, y + 2 * scale, 2 * scale, 0, Math.PI * 2);
+  context.arc(x + 7 * scale, y + 2 * scale, 2 * scale, 0, Math.PI * 2);
   context.fill();
 
   context.fillStyle = "rgba(255, 224, 179, 0.82)";
   context.beginPath();
-  context.ellipse(x - 12, y + 8, 3, 2, 0, 0, Math.PI * 2);
-  context.ellipse(x + 12, y + 8, 3, 2, 0, 0, Math.PI * 2);
+  context.ellipse(x - 12 * scale, y + 8 * scale, 3 * scale, 2 * scale, 0, 0, Math.PI * 2);
+  context.ellipse(x + 12 * scale, y + 8 * scale, 3 * scale, 2 * scale, 0, 0, Math.PI * 2);
   context.fill();
 
   context.strokeStyle = "#623f49";
-  context.lineWidth = 1.6;
+  context.lineWidth = 1.6 * scale;
   context.beginPath();
-  context.arc(x, y + 5, 5, 0.15, Math.PI - 0.15);
+  context.arc(x, y + 5 * scale, 5 * scale, 0.15, Math.PI - 0.15);
   context.stroke();
 }
 
@@ -448,11 +509,15 @@ function update(deltaTime) {
 
   if (gameState !== "playing") return;
 
-  const liftForce = keys.lift ? 420 : 0;
+  const helperBalloonCount = Math.max(0, attachedBalloonCount - 1);
+  const liftForce = keys.lift
+    ? BALLOON_LIFT_FORCE + helperBalloonCount * HELPER_BALLOON_LIFT_FORCE
+    : 0;
   const gravity = 145;
   const steer = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
   const payloadMass = attachedObject ? attachedObject.mass : 0;
-  const totalMass = balloon.mass + payloadMass;
+  const helperMass = helperBalloonCount * 0.18;
+  const totalMass = balloon.mass + payloadMass + helperMass;
 
   balloon.vx += (steer * 260 + wind - balloon.vx * 1.25) * deltaTime;
   balloon.vy += (gravity - liftForce / totalMass - balloon.vy * 0.08) * deltaTime;
