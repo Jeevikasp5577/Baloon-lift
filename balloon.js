@@ -468,17 +468,19 @@ function drawHelperBalloon(x, y, radius, color) {
 function getObjectPosition(object) {
   if (object.completed) return { x: object.x, y: object.y };
 
-  if (object === attachedObject) {
-    const offset = balloon.radius + getObjectRadius(object) + 8;
-    const radius = getObjectRadius(object);
-    const x = Math.max(radius + 18, Math.min(WIDTH - radius - 18, balloon.x + attachmentSide * offset));
-    return { x, y: balloon.y + 35 };
-  }
+  if (object === attachedObject) return getAttachedObjectPosition(object, balloon.x, balloon.y);
 
   return {
     x: object.x,
     y: object.falling ? object.y : object.y + Math.sin(elapsed * 2 + object.phase) * 5
   };
+}
+
+function getAttachedObjectPosition(object, balloonX, balloonY) {
+  const radius = getObjectRadius(object);
+  const offset = balloon.radius + radius + 8;
+  const x = Math.max(radius + 18, Math.min(WIDTH - radius - 18, balloonX + attachmentSide * offset));
+  return { x, y: balloonY + 35 };
 }
 
 function getObjectRadius(object) {
@@ -664,6 +666,10 @@ function drawGround() {
 function update(deltaTime) {
   elapsed += deltaTime;
   wind = Math.sin(elapsed * 0.8) * 22;
+  clouds.forEach((cloud) => {
+    cloud.x += cloud.speed * deltaTime;
+    if (cloud.x > WIDTH + cloud.width) cloud.x = -cloud.width;
+  });
   updateReleasedObjects(deltaTime);
 
   if (gameState !== "playing") return;
@@ -677,6 +683,8 @@ function update(deltaTime) {
     }
   }
 
+  const previousBalloonX = balloon.x;
+  const previousBalloonY = balloon.y;
   const helperBalloonCount = Math.max(0, attachedBalloonCount - 1);
   const liftForce = keys.lift
     ? BALLOON_LIFT_FORCE + helperBalloonCount * HELPER_BALLOON_LIFT_FORCE
@@ -696,12 +704,7 @@ function update(deltaTime) {
   resolveBalloonWalls();
   balloon.y = Math.max(38, Math.min(START_Y, balloon.y));
 
-  clouds.forEach((cloud) => {
-    cloud.x += cloud.speed * deltaTime;
-    if (cloud.x > WIDTH + cloud.width) cloud.x = -cloud.width;
-  });
-
-  checkCollisions();
+  checkCollisions(previousBalloonX, previousBalloonY, deltaTime);
   if (gameState === "playing") checkLevelCompletion();
   updateDisplays();
 }
@@ -714,10 +717,12 @@ function updateReleasedObjects(deltaTime) {
   floatingObjects.forEach((object) => {
     if (!object.falling || object.completed || object === attachedObject) return;
 
-    if (carryObjectWithPlatform(object, deltaTime, previousPlatforms, currentPlatforms)) return;
-
     const previousX = object.x;
     const previousY = object.y;
+    if (carryObjectWithPlatform(object, deltaTime, previousPlatforms, currentPlatforms)) {
+      resolveObjectEnvironment(object, previousX, previousY, previousPlatforms, currentPlatforms, deltaTime);
+      return;
+    }
 
     object.vx += wind * 0.025 * deltaTime;
     object.vx *= Math.pow(0.96, deltaTime * 60);
@@ -725,7 +730,7 @@ function updateReleasedObjects(deltaTime) {
     object.x += object.vx * deltaTime;
     object.y += object.vy * deltaTime;
 
-    resolveObjectEnvironment(object, previousX, previousY, previousPlatforms, currentPlatforms);
+    resolveObjectEnvironment(object, previousX, previousY, previousPlatforms, currentPlatforms, deltaTime);
   });
 
   resolveObjectCollisions();
@@ -743,6 +748,12 @@ function carryObjectWithPlatform(object, deltaTime, previousPlatforms, currentPl
   }
 
   const radius = getObjectRadius(object);
+  const localX = object.x - previous.left;
+  if (localX + radius < 0 || localX - radius > previous.width) {
+    object.platformId = null;
+    return false;
+  }
+
   const deltaX = current.left - previous.left;
   const deltaY = current.top - previous.top;
   object.x += deltaX;
@@ -757,7 +768,8 @@ function resolveObjectEnvironment(
   previousX,
   previousY,
   previousPlatforms = getStagePlatforms(),
-  currentPlatforms = getStagePlatforms()
+  currentPlatforms = getStagePlatforms(),
+  deltaTime = 0
 ) {
   const radius = getObjectRadius(object);
   const leftEdge = radius + 18;
@@ -779,8 +791,10 @@ function resolveObjectEnvironment(
 
   currentPlatforms.forEach((platform) => {
     const previousPlatform = previousPlatforms.find((item) => item.id === platform.id) || platform;
-    resolvePlatformCollision(object, previousX, previousY, radius, platform, previousPlatform);
+    resolvePlatformCollision(object, previousX, previousY, radius, platform, previousPlatform, deltaTime);
   });
+
+  if (currentLevel === 2) resolveObjectCloudCollisions(object);
 
   const floorY = getFloorYAt(object.x);
   if (object.y + radius > floorY) {
@@ -791,66 +805,157 @@ function resolveObjectEnvironment(
   }
 }
 
-function resolvePlatformCollision(object, previousX, previousY, radius, platform, previousPlatform) {
+function resolvePlatformCollision(
+  body,
+  previousX,
+  previousY,
+  radius,
+  platform,
+  previousPlatform,
+  deltaTime = 0,
+  canRide = true
+) {
   const platformRight = platform.left + platform.width;
   const platformBottom = platform.top + platform.height;
   const previousPlatformBottom = previousPlatform.top + previousPlatform.height;
   const previousRelativeX = previousX - previousPlatform.left;
-  const relativeX = object.x - platform.left;
-  const relativeY = object.y - platform.top;
+  const relativeX = body.x - platform.left;
+  const relativeY = body.y - platform.top;
   const previousRelativeY = previousY - previousPlatform.top;
-  const overlapsPlatformX = Math.min(previousRelativeX, relativeX) + radius > 0
-    && Math.max(previousRelativeX, relativeX) - radius < platform.width;
+  const overlapsPlatformX = Math.min(previousRelativeX, relativeX) + radius >= 0
+    && Math.max(previousRelativeX, relativeX) - radius <= platform.width;
 
   if (!overlapsPlatformX) {
-    if (object.platformId === platform.id) object.platformId = null;
-    return;
+    if (body.platformId === platform.id) body.platformId = null;
+    return false;
   }
 
-  const crossedTop = previousY + radius <= previousPlatform.top
-    && object.y + radius >= platform.top
-    && relativeY - previousRelativeY > 0;
-  const crossedBottom = previousY - radius >= previousPlatformBottom
-    && object.y - radius <= platformBottom
-    && relativeY - previousRelativeY < 0;
+  const relativeDeltaY = relativeY - previousRelativeY;
+  const crossedTop = previousRelativeY + radius <= 0
+    && relativeY + radius >= 0
+    && relativeDeltaY > 0;
+  const crossedBottom = previousRelativeY - radius >= previousPlatform.height
+    && relativeY - radius <= platform.height
+    && relativeDeltaY < 0;
+  let normalX = 0;
+  let normalY = 0;
+  let penetration = 0;
 
   if (crossedTop) {
-    object.y = platform.top - radius;
-    object.platformId = object.vy > 55 ? null : platform.id;
-    object.vy = object.vy > 55 ? -object.vy * 0.2 : 0;
-    object.vx *= 0.82;
-    return;
+    body.y = platform.top - radius;
+    normalY = -1;
+  } else if (crossedBottom) {
+    body.y = platformBottom + radius;
+    normalY = 1;
+  } else {
+    const overlapsPlatformY = Math.min(previousRelativeY, relativeY) + radius >= 0
+      && Math.max(previousRelativeY, relativeY) - radius <= platform.height;
+    const crossedLeft = overlapsPlatformY
+      && previousRelativeX + radius <= 0
+      && relativeX + radius > 0
+      && relativeX - previousRelativeX > 0;
+    const crossedRight = overlapsPlatformY
+      && previousRelativeX - radius >= previousPlatform.width
+      && relativeX - radius < platform.width
+      && relativeX - previousRelativeX < 0;
+
+    if (crossedLeft) {
+      body.x = platform.left - radius;
+      normalX = -1;
+    } else if (crossedRight) {
+      body.x = platformRight + radius;
+      normalX = 1;
+    } else {
+      const nearestX = Math.max(platform.left, Math.min(platformRight, body.x));
+      const nearestY = Math.max(platform.top, Math.min(platformBottom, body.y));
+      const dx = body.x - nearestX;
+      const dy = body.y - nearestY;
+      const distance = Math.sqrt(dx * dx + dy * dy);
+
+      if (distance >= radius) return false;
+
+      if (distance > 0) {
+        normalX = dx / distance;
+        normalY = dy / distance;
+        penetration = radius - distance;
+      } else {
+        const edges = [
+          { distance: body.y - platform.top, x: 0, y: -1 },
+          { distance: platformBottom - body.y, x: 0, y: 1 },
+          { distance: body.x - platform.left, x: -1, y: 0 },
+          { distance: platformRight - body.x, x: 1, y: 0 }
+        ];
+        edges.sort((first, second) => first.distance - second.distance);
+        normalX = edges[0].x;
+        normalY = edges[0].y;
+        penetration = radius + edges[0].distance;
+      }
+
+      body.x += normalX * (penetration + 0.1);
+      body.y += normalY * (penetration + 0.1);
+    }
   }
 
-  if (crossedBottom) {
-    object.y = platformBottom + radius;
-    object.platformId = null;
-    object.vy = Math.abs(object.vy) * 0.2;
-    object.vx *= 0.82;
-    return;
+  const platformVelocityX = deltaTime > 0
+    ? (platform.left - previousPlatform.left) / deltaTime
+    : 0;
+  const platformVelocityY = deltaTime > 0
+    ? (platform.top - previousPlatform.top) / deltaTime
+    : 0;
+  const relativeVelocity = (body.vx - platformVelocityX) * normalX
+    + (body.vy - platformVelocityY) * normalY;
+  const canSettle = canRide && normalY === -1 && relativeVelocity >= -55;
+
+  if (canSettle) {
+    body.platformId = platform.id;
+    body.vx = platformVelocityX;
+    body.vy = platformVelocityY;
+  } else {
+    body.platformId = null;
+    if (relativeVelocity < 0) {
+      const impulse = 1.25 * relativeVelocity;
+      body.vx -= impulse * normalX;
+      body.vy -= impulse * normalY;
+    }
   }
+  return true;
+}
 
-  const overlapsPlatformY = Math.min(previousRelativeY, relativeY) + radius > 0
-    && Math.max(previousRelativeY, relativeY) - radius < platform.height;
+function resolveObjectCloudCollisions(object) {
+  const radius = getObjectRadius(object);
 
-  if (!overlapsPlatformY) return;
+  clouds.forEach((cloud) => {
+    const cloudX = cloud.x + Math.sin(elapsed * 1.3 + cloud.phase) * 18;
+    const radiusX = cloud.width * 0.36 + radius * 0.65;
+    const radiusY = cloud.height * 0.42 + radius * 0.72;
+    const dx = object.x - cloudX;
+    const dy = object.y - cloud.y;
+    const normalizedDistance = Math.sqrt((dx * dx) / (radiusX * radiusX) + (dy * dy) / (radiusY * radiusY));
 
-  const crossedLeft = previousRelativeX + radius <= 0
-    && relativeX + radius > 0
-    && relativeX - previousRelativeX > 0;
-  const crossedRight = previousRelativeX - radius >= previousPlatform.width
-    && relativeX - radius < platform.width
-    && relativeX - previousRelativeX < 0;
+    if (normalizedDistance >= 1) return;
 
-  if (crossedLeft) {
-    object.x = platform.left - radius;
     object.platformId = null;
-    object.vx = -Math.abs(object.vx) * 0.35;
-  } else if (crossedRight) {
-    object.x = platformRight + radius;
-    object.platformId = null;
-    object.vx = Math.abs(object.vx) * 0.35;
-  }
+    let normalX = 0;
+    let normalY = -1;
+    if (dx !== 0 || dy !== 0) {
+      const length = Math.sqrt(dx * dx + dy * dy);
+      normalX = dx / length;
+      normalY = dy / length;
+      const scale = 1 / normalizedDistance;
+      object.x = cloudX + dx * scale;
+      object.y = cloud.y + dy * scale;
+    } else {
+      object.y = cloud.y - radiusY;
+    }
+
+    const cloudVelocityX = cloud.speed + Math.cos(elapsed * 1.3 + cloud.phase) * 23.4;
+    const relativeVelocity = (object.vx - cloudVelocityX) * normalX + object.vy * normalY;
+    if (relativeVelocity < 0) {
+      const impulse = 1.3 * relativeVelocity;
+      object.vx -= impulse * normalX;
+      object.vy -= impulse * normalY;
+    }
+  });
 }
 
 function getFloorYAt(x) {
@@ -978,95 +1083,86 @@ function resolveBalloonWalls() {
   }
 }
 
-function getCirclePlatformContact(x, y, radius, platform) {
-  const right = platform.left + platform.width;
-  const bottom = platform.top + platform.height;
-  const nearestX = Math.max(platform.left, Math.min(right, x));
-  const nearestY = Math.max(platform.top, Math.min(bottom, y));
-  let dx = x - nearestX;
-  let dy = y - nearestY;
-  let distance = Math.sqrt(dx * dx + dy * dy);
+function resolveBalloonPlatformCollisions(previousBalloonX, previousBalloonY, deltaTime) {
+  const previousPlatforms = getStagePlatforms(elapsed - deltaTime);
+  const currentPlatforms = getStagePlatforms();
 
-  if (distance >= radius) return null;
-
-  if (distance === 0) {
-    const edges = [
-      { distance: x - platform.left, x: -1, y: 0 },
-      { distance: right - x, x: 1, y: 0 },
-      { distance: y - platform.top, x: 0, y: -1 },
-      { distance: bottom - y, x: 0, y: 1 }
-    ];
-    edges.sort((first, second) => first.distance - second.distance);
-    return {
-      normalX: edges[0].x,
-      normalY: edges[0].y,
-      overlap: radius + edges[0].distance
-    };
-  }
-
-  return {
-    normalX: dx / distance,
-    normalY: dy / distance,
-    overlap: radius - distance
-  };
-}
-
-function bounceBalloonFromNormal(normalX, normalY) {
-  const velocityAlongNormal = balloon.vx * normalX + balloon.vy * normalY;
-  if (velocityAlongNormal >= 0) return;
-
-  const impulse = 1.25 * velocityAlongNormal;
-  balloon.vx -= impulse * normalX;
-  balloon.vy -= impulse * normalY;
-}
-
-function resolveBalloonPlatformCollisions() {
-  getStagePlatforms().forEach((platform) => {
+  currentPlatforms.forEach((platform) => {
     if (!platform.moving) return;
+    const previousPlatform = previousPlatforms.find((item) => item.id === platform.id) || platform;
 
-    const balloonContact = getCirclePlatformContact(balloon.x, balloon.y, balloon.radius, platform);
-    if (balloonContact) {
-      balloon.x += balloonContact.normalX * (balloonContact.overlap + 0.1);
-      balloon.y += balloonContact.normalY * (balloonContact.overlap + 0.1);
-      bounceBalloonFromNormal(balloonContact.normalX, balloonContact.normalY);
-      resolveBalloonWalls();
-      balloon.y = Math.max(38, Math.min(START_Y, balloon.y));
-    }
+    resolvePlatformCollision(
+      balloon,
+      previousBalloonX,
+      previousBalloonY,
+      balloon.radius,
+      platform,
+      previousPlatform,
+      deltaTime,
+      false
+    );
+    resolveBalloonWalls();
+    balloon.y = Math.max(38, Math.min(START_Y, balloon.y));
 
     if (!attachedObject) return;
 
-    const objectPosition = getObjectPosition(attachedObject);
-    const objectContact = getCirclePlatformContact(
-      objectPosition.x,
-      objectPosition.y,
+    const previousObjectPosition = getAttachedObjectPosition(attachedObject, previousBalloonX, previousBalloonY);
+    const currentObjectPosition = getObjectPosition(attachedObject);
+    const objectBody = {
+      ...currentObjectPosition,
+      vx: balloon.vx,
+      vy: balloon.vy,
+      platformId: null
+    };
+    const objectContact = resolvePlatformCollision(
+      objectBody,
+      previousObjectPosition.x,
+      previousObjectPosition.y,
       getObjectRadius(attachedObject),
-      platform
+      platform,
+      previousPlatform,
+      deltaTime,
+      false
     );
+
     if (objectContact) {
-      balloon.x += objectContact.normalX * (objectContact.overlap + 0.1);
-      balloon.y += objectContact.normalY * (objectContact.overlap + 0.1);
-      bounceBalloonFromNormal(objectContact.normalX, objectContact.normalY);
+      balloon.x += objectBody.x - currentObjectPosition.x;
+      balloon.y += objectBody.y - currentObjectPosition.y;
+      balloon.vx = objectBody.vx;
+      balloon.vy = objectBody.vy;
       resolveBalloonWalls();
       balloon.y = Math.max(38, Math.min(START_Y, balloon.y));
     }
   });
 }
 
-function checkCollisions() {
+function checkCollisions(previousBalloonX = balloon.x, previousBalloonY = balloon.y, deltaTime = 0) {
   for (const cloud of clouds) {
     const cloudX = cloud.x + Math.sin(elapsed * 1.3 + cloud.phase) * 18;
     const dx = balloon.x - cloudX;
     const dy = balloon.y - cloud.y;
     const hitWidth = cloud.width * 0.36 + balloon.radius * 0.65;
     const hitHeight = cloud.height * 0.42 + balloon.radius * 0.72;
+    const attachedPosition = attachedObject ? getObjectPosition(attachedObject) : null;
+    const attachedRadius = attachedObject ? getObjectRadius(attachedObject) : 0;
+    const attachedHitWidth = cloud.width * 0.36 + attachedRadius * 0.65;
+    const attachedHitHeight = cloud.height * 0.42 + attachedRadius * 0.72;
+    const attachedDx = attachedPosition ? attachedPosition.x - cloudX : Infinity;
+    const attachedDy = attachedPosition ? attachedPosition.y - cloud.y : Infinity;
 
-    if ((dx * dx) / (hitWidth * hitWidth) + (dy * dy) / (hitHeight * hitHeight) < 1) {
+    const balloonHitsCloud = (dx * dx) / (hitWidth * hitWidth) + (dy * dy) / (hitHeight * hitHeight) < 1;
+    const attachedObjectHitsCloud = currentLevel === 2
+      && attachedPosition
+      && (attachedDx * attachedDx) / (attachedHitWidth * attachedHitWidth)
+        + (attachedDy * attachedDy) / (attachedHitHeight * attachedHitHeight) < 1;
+
+    if (balloonHitsCloud || attachedObjectHitsCloud) {
       finishGame(false);
       return;
     }
   }
 
-  resolveBalloonPlatformCollisions();
+  resolveBalloonPlatformCollisions(previousBalloonX, previousBalloonY, deltaTime);
   resolveBalloonObjectCollisions();
 
   const inLandingZone = Math.abs(balloon.x - WIDTH / 2) < 75;
