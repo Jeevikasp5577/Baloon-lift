@@ -25,7 +25,8 @@ const balloon = {
   y: START_Y,
   vx: 0,
   vy: 0,
-  radius: 25
+  radius: 25,
+  mass: 1
 };
 
 const clouds = [
@@ -42,10 +43,10 @@ const backgroundClouds = [
 ];
 
 const floatingObjects = [
-  { type: "star", x: 140, y: 220, size: 21, color: "#ffd166", phase: 0.5 },
-  { type: "box", x: 790, y: 355, size: 30, color: "#72c8e8", accent: "#ff9f68", phase: 1.8 },
-  { type: "star", x: 775, y: 150, size: 16, color: "#b28dff", phase: 3.1 },
-  { type: "box", x: 165, y: 420, size: 23, color: "#ff8fa3", accent: "#ffe082", phase: 4.4 }
+  { type: "star", x: 140, y: 220, size: 21, color: "#ffd166", phase: 0.5, mass: 0.12, falling: false, vx: 0, vy: 0 },
+  { type: "box", x: 790, y: 355, size: 30, color: "#72c8e8", accent: "#ff9f68", phase: 1.8, mass: 0.35, falling: false, vx: 0, vy: 0 },
+  { type: "star", x: 775, y: 150, size: 16, color: "#b28dff", phase: 3.1, mass: 0.1, falling: false, vx: 0, vy: 0 },
+  { type: "box", x: 165, y: 420, size: 23, color: "#ff8fa3", accent: "#ffe082", phase: 4.4, mass: 0.28, falling: false, vx: 0, vy: 0 }
 ];
 
 let gameState = "ready";
@@ -249,13 +250,14 @@ function drawAttachedConnection() {
 function getObjectPosition(object) {
   if (object === attachedObject) {
     const offset = balloon.radius + getObjectRadius(object) + 8;
-    const x = Math.max(34, Math.min(WIDTH - 34, balloon.x + attachmentSide * offset));
+    const radius = getObjectRadius(object);
+    const x = Math.max(radius + 18, Math.min(WIDTH - radius - 18, balloon.x + attachmentSide * offset));
     return { x, y: balloon.y + 35 };
   }
 
   return {
     x: object.x,
-    y: object.y + Math.sin(elapsed * 2 + object.phase) * 5
+    y: object.falling ? object.y : object.y + Math.sin(elapsed * 2 + object.phase) * 5
   };
 }
 
@@ -442,15 +444,18 @@ function drawGround() {
 function update(deltaTime) {
   elapsed += deltaTime;
   wind = Math.sin(elapsed * 0.8) * 22;
+  updateReleasedObjects(deltaTime);
 
   if (gameState !== "playing") return;
 
-  const liftPower = keys.lift ? 420 : 0;
+  const liftForce = keys.lift ? 420 : 0;
   const gravity = 145;
   const steer = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+  const payloadMass = attachedObject ? attachedObject.mass : 0;
+  const totalMass = balloon.mass + payloadMass;
 
   balloon.vx += (steer * 260 + wind - balloon.vx * 1.25) * deltaTime;
-  balloon.vy += (gravity - liftPower) * deltaTime;
+  balloon.vy += (gravity - liftForce / totalMass - balloon.vy * 0.08) * deltaTime;
   balloon.vy = Math.max(-235, Math.min(205, balloon.vy));
   balloon.x += balloon.vx * deltaTime;
   balloon.y += balloon.vy * deltaTime;
@@ -465,6 +470,44 @@ function update(deltaTime) {
 
   checkCollisions();
   updateDisplays();
+}
+
+function updateReleasedObjects(deltaTime) {
+  const gravity = 145;
+
+  floatingObjects.forEach((object) => {
+    if (!object.falling || object === attachedObject) return;
+
+    const radius = getObjectRadius(object);
+    const leftEdge = radius + 18;
+    const rightEdge = WIDTH - radius - 18;
+    const topEdge = radius + 6;
+    const floorEdge = HEIGHT - 10 - radius;
+
+    object.vx += wind * 0.025 * deltaTime;
+    object.vx *= Math.pow(0.96, deltaTime * 60);
+    object.vy += (gravity - object.vy * 0.05) * deltaTime;
+    object.x += object.vx * deltaTime;
+    object.y += object.vy * deltaTime;
+
+    if (object.x < leftEdge) {
+      object.x = leftEdge;
+      object.vx = Math.abs(object.vx) * 0.35;
+    } else if (object.x > rightEdge) {
+      object.x = rightEdge;
+      object.vx = -Math.abs(object.vx) * 0.35;
+    }
+
+    if (object.y < topEdge) {
+      object.y = topEdge;
+      object.vy = Math.abs(object.vy) * 0.3;
+    } else if (object.y > floorEdge) {
+      object.y = floorEdge;
+      object.vy = object.vy > 55 ? -object.vy * 0.22 : 0;
+      object.vx *= 0.7;
+      if (Math.abs(object.vx) < 3) object.vx = 0;
+    }
+  });
 }
 
 function checkCollisions() {
@@ -540,6 +583,9 @@ function releaseAttachedObject() {
   attachedObject.x = position.x;
   attachedObject.y = position.y;
   attachedObject.phase = 0;
+  attachedObject.falling = true;
+  attachedObject.vx = balloon.vx * 0.45;
+  attachedObject.vy = Math.max(0, balloon.vy * 0.25);
   selectedObject = attachedObject;
   attachedObject = null;
   updateAttachmentControls();
