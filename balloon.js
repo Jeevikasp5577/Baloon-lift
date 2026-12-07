@@ -629,21 +629,29 @@ function findObjectAt(x, y) {
 
 function updateAttachmentControls() {
   if (attachedObject) {
-    objectStatus.textContent = `Balloon attached to ${attachedObject.type === "box" ? "a gift box" : "a star"}.`;
-    attachmentButton.textContent = "Release balloon";
-    attachmentButton.disabled = false;
+    const balloonWord = attachedBalloonCount === 1 ? "balloon" : "balloons";
+    objectStatus.textContent = `${attachedBalloonCount} ${balloonWord} helping lift the ${attachedObject.label}. Hold Space to rise.`;
+    attachmentButton.textContent = attachedBalloonCount < MAX_ATTACHED_BALLOONS
+      ? `Add balloon (${attachedBalloonCount}/${MAX_ATTACHED_BALLOONS})`
+      : `Max balloons (${MAX_ATTACHED_BALLOONS})`;
+    attachmentButton.disabled = attachedBalloonCount >= MAX_ATTACHED_BALLOONS;
+    releaseButton.hidden = false;
   } else if (selectedObject) {
-    objectStatus.textContent = `Selected ${selectedObject.type === "box" ? "a gift box" : "a star"}. Attach it to the balloon.`;
+    objectStatus.textContent = `Selected ${selectedObject.label}. Attach a balloon to lift it.`;
     attachmentButton.textContent = "Attach balloon";
     attachmentButton.disabled = false;
+    releaseButton.hidden = true;
   } else {
     objectStatus.textContent = "Click a box or star in the canvas to select it.";
     attachmentButton.textContent = "Attach balloon";
     attachmentButton.disabled = true;
+    releaseButton.hidden = true;
   }
 }
 
 function releaseAttachedObject() {
+  if (!attachedObject) return;
+
   const position = getObjectPosition(attachedObject);
   attachedObject.x = position.x;
   attachedObject.y = position.y;
@@ -653,6 +661,7 @@ function releaseAttachedObject() {
   attachedObject.vy = Math.max(0, balloon.vy * 0.25);
   selectedObject = attachedObject;
   attachedObject = null;
+  attachedBalloonCount = 0;
   updateAttachmentControls();
 
   if (gameState === "ready") {
@@ -750,19 +759,32 @@ canvas.addEventListener("pointermove", (event) => {
 
 attachmentButton.addEventListener("click", () => {
   if (attachedObject) {
-    releaseAttachedObject();
+    if (attachedBalloonCount < MAX_ATTACHED_BALLOONS) {
+      attachedBalloonCount += 1;
+      if (gameState === "ready") {
+        const balloonWord = attachedBalloonCount === 1 ? "balloon" : "balloons";
+        showMessage("🎈", `${attachedBalloonCount} ${balloonWord} attached!`, "Extra balloons provide more lift for heavier objects. Start when you’re ready.", "Start challenge");
+      }
+      updateAttachmentControls();
+    }
     return;
   }
 
   if (!selectedObject) return;
 
   attachedObject = selectedObject;
+  attachedBalloonCount = 1;
+  attachedObject.falling = false;
+  attachedObject.vx = 0;
+  attachedObject.vy = 0;
   attachmentSide = selectedObject.x < balloon.x ? -1 : 1;
   if (gameState === "ready") {
-    showMessage("🎈", "Balloon attached!", "Your object is tied to the balloon. Start the challenge when you’re ready.", "Start challenge");
+    showMessage("🎈", "Balloon attached!", "Add extra balloons for more lifting power. Start the challenge when you’re ready.", "Start challenge");
   }
   updateAttachmentControls();
 });
+
+releaseButton.addEventListener("click", releaseAttachedObject);
 
 document.querySelectorAll("[data-control]").forEach((button) => {
   const control = button.dataset.control;
