@@ -604,6 +604,7 @@ function update(deltaTime) {
   });
 
   checkCollisions();
+  if (gameState === "playing") checkLevelCompletion();
   updateDisplays();
 }
 
@@ -924,6 +925,69 @@ function updateDisplays() {
   windDisplay.textContent = wind > 4 ? "→" : wind < -4 ? "←" : "↔";
 }
 
+function updateLevelInfo() {
+  const isFirstLevel = currentLevel === 1;
+  levelBadge.textContent = isFirstLevel ? "Level 1 · Easy lift" : "Level 2 · Heavy lift";
+  levelName.textContent = isFirstLevel ? "LEVEL 1 · LOW-HAZARD ROOM" : "LEVEL 2 · HEAVY LIFT";
+  targetHeightDisplay.textContent = `Target height: ${targetHeight} m`;
+  levelDescription.textContent = isFirstLevel
+    ? "Select the light box, attach a balloon, then hold Space or Lift until it reaches the target line."
+    : "Lift the heavy box to the target line. Add balloons for extra lift and steer around the clouds.";
+}
+
+function checkLevelCompletion() {
+  if (levelCompleted || floatingObjects.length === 0) return;
+
+  const targetObject = floatingObjects[0];
+  if (getObjectPosition(targetObject).y <= getTargetY()) {
+    levelCompleted = true;
+    gameState = "complete";
+    keys.left = false;
+    keys.right = false;
+    keys.lift = false;
+
+    if (currentLevel === 1) {
+      showMessage("🏅", "Level 1 Complete!", `You lifted the light box to ${targetHeight} m. Ready for a heavier challenge?`, "Continue to Level 2", "continue");
+    } else {
+      showMessage("🏆", "Level 2 Complete!", `Great lift — you reached the ${targetHeight} m target.`, "Replay Level 2", "replay");
+    }
+  }
+}
+
+function loadLevel(level) {
+  currentLevel = level;
+  targetHeight = level === 1 ? 300 : 650;
+  floatingObjects = makeLevelObjects(level === 1 ? levelOneObjects : levelTwoObjects);
+  clouds = makeLevelClouds(level === 1 ? levelOneClouds : levelTwoClouds);
+  balloon.x = WIDTH / 2;
+  balloon.y = START_Y;
+  balloon.vx = 0;
+  balloon.vy = 0;
+  selectedObject = null;
+  attachedObject = null;
+  attachedBalloonCount = 0;
+  attachmentSide = 1;
+  keys.left = false;
+  keys.right = false;
+  keys.lift = false;
+  elapsed = 0;
+  levelCompleted = false;
+  gameState = "ready";
+  updateLevelInfo();
+  updateDisplays();
+  updateAttachmentControls();
+
+  const isFirstLevel = level === 1;
+  showMessage(
+    "🎈",
+    isFirstLevel ? "Ready to rise?" : "Level 2 ready!",
+    isFirstLevel
+      ? "Attach a balloon to the light box and raise it to the 300 m target."
+      : "Attach balloons to the heavy box, then lift it to the 650 m target.",
+    "Start challenge"
+  );
+}
+
 function findObjectAt(x, y) {
   for (let index = floatingObjects.length - 1; index >= 0; index -= 1) {
     const object = floatingObjects[index];
@@ -980,11 +1044,12 @@ function releaseAttachedObject() {
   }
 }
 
-function showMessage(icon, title, text, buttonText) {
+function showMessage(icon, title, text, buttonText, action = "start") {
   messageIcon.textContent = icon;
   messageTitle.textContent = title;
   messageText.textContent = text;
   startButton.innerHTML = `${buttonText} <span aria-hidden="true">↗</span>`;
+  startButton.dataset.action = action;
   messagePanel.hidden = false;
 }
 
@@ -1007,9 +1072,7 @@ function startGame() {
   balloon.vx = 0;
   balloon.vy = 0;
   elapsed = 0;
-  clouds[0].x = 265;
-  clouds[1].x = 685;
-  clouds[2].x = 355;
+  clouds = makeLevelClouds(currentLevel === 1 ? levelOneClouds : levelTwoClouds);
   keys.left = false;
   keys.right = false;
   keys.lift = false;
@@ -1041,7 +1104,16 @@ document.addEventListener("keyup", (event) => {
   setKey(event.key, false);
 });
 
-startButton.addEventListener("click", startGame);
+startButton.addEventListener("click", () => {
+  const action = startButton.dataset.action;
+  if (action === "continue") {
+    loadLevel(2);
+  } else if (action === "replay") {
+    loadLevel(currentLevel);
+  } else {
+    startGame();
+  }
+});
 
 canvas.addEventListener("click", (event) => {
   const bounds = canvas.getBoundingClientRect();
@@ -1115,5 +1187,6 @@ document.querySelectorAll("[data-control]").forEach((button) => {
 });
 
 updateDisplays();
+updateLevelInfo();
 updateAttachmentControls();
 animationFrame = requestAnimationFrame(gameLoop);
