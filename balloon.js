@@ -30,8 +30,8 @@ const LANDING_PLATFORM = {
   height: 13
 };
 const MOVING_PLATFORM_TEMPLATES = [
-  { id: "lower-platform", x: 190, y: 390, width: 170, height: 14, rangeX: 92, rangeY: 0, speed: 0.9, phase: 0.4, color: "#5cb9ad" },
-  { id: "upper-platform", x: 630, y: 255, width: 150, height: 14, rangeX: 86, rangeY: 42, speed: 0.72, phase: 1.8, color: "#a18ad8" }
+  { id: "lower-platform", label: "SLIDE", x: 190, y: 390, width: 170, height: 14, rangeX: 92, rangeY: 0, speed: 0.9, phase: 0.4, color: "#5cb9ad" },
+  { id: "upper-platform", label: "LIFT", x: 630, y: 255, width: 150, height: 14, rangeX: 86, rangeY: 42, speed: 0.72, phase: 1.8, color: "#a18ad8" }
 ];
 const MAX_ATTACHED_BALLOONS = 4;
 const BALLOON_LIFT_FORCE = 420;
@@ -98,7 +98,8 @@ function makeLevelObjects(templates) {
     ...object,
     falling: false,
     vx: 0,
-    vy: 0
+    vy: 0,
+    platformId: null
   }));
 }
 
@@ -231,6 +232,7 @@ function getStagePlatforms(time = elapsed) {
     const phase = time * platform.speed + platform.phase;
     return {
       id: platform.id,
+      label: platform.label,
       left: platform.x + Math.sin(phase) * platform.rangeX,
       top: platform.y + Math.sin(phase * 0.8) * platform.rangeY,
       width: platform.width,
@@ -249,7 +251,6 @@ function drawMovingPlatforms() {
   getStagePlatforms().forEach((platform) => {
     if (!platform.moving) return;
 
-    const template = MOVING_PLATFORM_TEMPLATES.find((item) => item.id === platform.id);
     context.save();
     context.shadowColor = "rgba(54, 72, 108, 0.24)";
     context.shadowBlur = 9;
@@ -269,7 +270,7 @@ function drawMovingPlatforms() {
     context.font = "800 8px 'DM Sans', sans-serif";
     context.textAlign = "center";
     context.textBaseline = "middle";
-    context.fillText(template.id === "lower-platform" ? "SLIDE" : "LIFT", platform.left + platform.width / 2, platform.top + 10);
+    context.fillText(platform.label, platform.left + platform.width / 2, platform.top + 10);
     context.restore();
   });
 }
@@ -680,9 +681,13 @@ function update(deltaTime) {
 
 function updateReleasedObjects(deltaTime) {
   const gravity = 145;
+  const previousPlatforms = getStagePlatforms(elapsed - deltaTime);
+  const currentPlatforms = getStagePlatforms();
 
   floatingObjects.forEach((object) => {
     if (!object.falling || object === attachedObject) return;
+
+    if (carryObjectWithPlatform(object, deltaTime, previousPlatforms, currentPlatforms)) return;
 
     const previousX = object.x;
     const previousY = object.y;
@@ -697,6 +702,27 @@ function updateReleasedObjects(deltaTime) {
   });
 
   resolveObjectCollisions();
+}
+
+function carryObjectWithPlatform(object, deltaTime, previousPlatforms, currentPlatforms) {
+  if (!object.platformId) return false;
+  if (deltaTime <= 0) return false;
+
+  const previous = previousPlatforms.find((platform) => platform.id === object.platformId);
+  const current = currentPlatforms.find((platform) => platform.id === object.platformId);
+  if (!previous || !current) {
+    object.platformId = null;
+    return false;
+  }
+
+  const radius = getObjectRadius(object);
+  const deltaX = current.left - previous.left;
+  const deltaY = current.top - previous.top;
+  object.x += deltaX;
+  object.y = current.top - radius;
+  object.vx = deltaX / deltaTime;
+  object.vy = deltaY / deltaTime;
+  return true;
 }
 
 function resolveObjectEnvironment(object, previousX, previousY) {
@@ -718,7 +744,9 @@ function resolveObjectEnvironment(object, previousX, previousY) {
     object.vy = Math.abs(object.vy) * 0.3;
   }
 
-  resolvePlatformCollision(object, previousX, previousY, radius);
+  getStagePlatforms().forEach((platform) => {
+    resolvePlatformCollision(object, previousX, previousY, radius, platform);
+  });
 
   const floorY = getFloorYAt(object.x);
   if (object.y + radius > floorY) {
@@ -729,23 +757,27 @@ function resolveObjectEnvironment(object, previousX, previousY) {
   }
 }
 
-function resolvePlatformCollision(object, previousX, previousY, radius) {
-  const platformRight = LANDING_PLATFORM.left + LANDING_PLATFORM.width;
-  const platformBottom = LANDING_PLATFORM.top + LANDING_PLATFORM.height;
-  const overlapsPlatformX = object.x + radius > LANDING_PLATFORM.left
+function resolvePlatformCollision(object, previousX, previousY, radius, platform) {
+  const platformRight = platform.left + platform.width;
+  const platformBottom = platform.top + platform.height;
+  const overlapsPlatformX = object.x + radius > platform.left
     && object.x - radius < platformRight;
 
-  if (!overlapsPlatformX) return;
+  if (!overlapsPlatformX) {
+    if (object.platformId === platform.id) object.platformId = null;
+    return;
+  }
 
-  const crossedTop = previousY + radius <= LANDING_PLATFORM.top
-    && object.y + radius >= LANDING_PLATFORM.top
+  const crossedTop = previousY + radius <= platform.top
+    && object.y + radius >= platform.top
     && object.vy > 0;
   const crossedBottom = previousY - radius >= platformBottom
     && object.y - radius <= platformBottom
     && object.vy < 0;
 
   if (crossedTop) {
-    object.y = LANDING_PLATFORM.top - radius;
+    object.y = platform.top - radius;
+    object.platformId = object.vy > 55 ? null : platform.id;
     object.vy = object.vy > 55 ? -object.vy * 0.2 : 0;
     object.vx *= 0.82;
     return;
@@ -753,28 +785,31 @@ function resolvePlatformCollision(object, previousX, previousY, radius) {
 
   if (crossedBottom) {
     object.y = platformBottom + radius;
+    object.platformId = null;
     object.vy = Math.abs(object.vy) * 0.2;
     object.vx *= 0.82;
     return;
   }
 
-  const overlapsPlatformY = object.y + radius > LANDING_PLATFORM.top
+  const overlapsPlatformY = object.y + radius > platform.top
     && object.y - radius < platformBottom;
 
   if (!overlapsPlatformY) return;
 
-  const crossedLeft = previousX + radius <= LANDING_PLATFORM.left
-    && object.x + radius > LANDING_PLATFORM.left
+  const crossedLeft = previousX + radius <= platform.left
+    && object.x + radius > platform.left
     && object.vx > 0;
   const crossedRight = previousX - radius >= platformRight
     && object.x - radius < platformRight
     && object.vx < 0;
 
   if (crossedLeft) {
-    object.x = LANDING_PLATFORM.left - radius;
+    object.x = platform.left - radius;
+    object.platformId = null;
     object.vx = -Math.abs(object.vx) * 0.35;
   } else if (crossedRight) {
     object.x = platformRight + radius;
+    object.platformId = null;
     object.vx = Math.abs(object.vx) * 0.35;
   }
 }
@@ -861,10 +896,12 @@ function resolveObjectCollisions() {
       const secondPreviousY = second.y;
 
       if (firstMoves) {
+        first.platformId = null;
         first.x -= normalX * overlap * (firstInverseMass / inverseMassTotal);
         first.y -= normalY * overlap * (firstInverseMass / inverseMassTotal);
       }
       if (secondMoves) {
+        second.platformId = null;
         second.x += normalX * overlap * (secondInverseMass / inverseMassTotal);
         second.y += normalY * overlap * (secondInverseMass / inverseMassTotal);
       }
@@ -902,6 +939,80 @@ function resolveBalloonWalls() {
   }
 }
 
+function getCirclePlatformContact(x, y, radius, platform) {
+  const right = platform.left + platform.width;
+  const bottom = platform.top + platform.height;
+  const nearestX = Math.max(platform.left, Math.min(right, x));
+  const nearestY = Math.max(platform.top, Math.min(bottom, y));
+  let dx = x - nearestX;
+  let dy = y - nearestY;
+  let distance = Math.sqrt(dx * dx + dy * dy);
+
+  if (distance >= radius) return null;
+
+  if (distance === 0) {
+    const edges = [
+      { distance: x - platform.left, x: -1, y: 0 },
+      { distance: right - x, x: 1, y: 0 },
+      { distance: y - platform.top, x: 0, y: -1 },
+      { distance: bottom - y, x: 0, y: 1 }
+    ];
+    edges.sort((first, second) => first.distance - second.distance);
+    return {
+      normalX: edges[0].x,
+      normalY: edges[0].y,
+      overlap: radius + edges[0].distance
+    };
+  }
+
+  return {
+    normalX: dx / distance,
+    normalY: dy / distance,
+    overlap: radius - distance
+  };
+}
+
+function bounceBalloonFromNormal(normalX, normalY) {
+  const velocityAlongNormal = balloon.vx * normalX + balloon.vy * normalY;
+  if (velocityAlongNormal >= 0) return;
+
+  const impulse = 1.25 * velocityAlongNormal;
+  balloon.vx -= impulse * normalX;
+  balloon.vy -= impulse * normalY;
+}
+
+function resolveBalloonPlatformCollisions() {
+  getStagePlatforms().forEach((platform) => {
+    if (!platform.moving) return;
+
+    const balloonContact = getCirclePlatformContact(balloon.x, balloon.y, balloon.radius, platform);
+    if (balloonContact) {
+      balloon.x += balloonContact.normalX * (balloonContact.overlap + 0.1);
+      balloon.y += balloonContact.normalY * (balloonContact.overlap + 0.1);
+      bounceBalloonFromNormal(balloonContact.normalX, balloonContact.normalY);
+      resolveBalloonWalls();
+      balloon.y = Math.max(38, Math.min(START_Y, balloon.y));
+    }
+
+    if (!attachedObject) return;
+
+    const objectPosition = getObjectPosition(attachedObject);
+    const objectContact = getCirclePlatformContact(
+      objectPosition.x,
+      objectPosition.y,
+      getObjectRadius(attachedObject),
+      platform
+    );
+    if (objectContact) {
+      balloon.x += objectContact.normalX * (objectContact.overlap + 0.1);
+      balloon.y += objectContact.normalY * (objectContact.overlap + 0.1);
+      bounceBalloonFromNormal(objectContact.normalX, objectContact.normalY);
+      resolveBalloonWalls();
+      balloon.y = Math.max(38, Math.min(START_Y, balloon.y));
+    }
+  });
+}
+
 function checkCollisions() {
   for (const cloud of clouds) {
     const cloudX = cloud.x + Math.sin(elapsed * 1.3 + cloud.phase) * 18;
@@ -916,6 +1027,7 @@ function checkCollisions() {
     }
   }
 
+  resolveBalloonPlatformCollisions();
   resolveBalloonObjectCollisions();
 
   const inLandingZone = Math.abs(balloon.x - WIDTH / 2) < 75;
@@ -967,6 +1079,7 @@ function resolveBalloonObjectCollisions() {
     balloon.y += normalY * overlap * (balloonInverseMass / inverseMassTotal);
 
     if (objectMoves) {
+      object.platformId = null;
       object.x -= normalX * overlap * (objectInverseMass / inverseMassTotal);
       object.y -= normalY * overlap * (objectInverseMass / inverseMassTotal);
     }
@@ -1002,7 +1115,7 @@ function updateLevelInfo() {
   targetHeightDisplay.textContent = `Target height: ${targetHeight} m`;
   levelDescription.textContent = isFirstLevel
     ? "Select the light box, attach a balloon, then hold Space or Lift until it reaches the target line."
-    : "Lift the heavy box to the target line. Add balloons for extra lift and steer around the clouds.";
+    : "Lift the heavy box to 650 m. Add balloons and time your route around moving platforms and clouds.";
 }
 
 function checkLevelCompletion() {
@@ -1053,7 +1166,7 @@ function loadLevel(level) {
     isFirstLevel ? "Ready to rise?" : "Level 2 ready!",
     isFirstLevel
       ? "Attach a balloon to the light box and raise it to the 300 m target."
-      : "Attach balloons to the heavy box, then lift it to the 650 m target.",
+      : "Attach balloons to the heavy box, then avoid moving platforms on the way to 650 m.",
     "Start challenge"
   );
 }
@@ -1104,6 +1217,7 @@ function releaseAttachedObject() {
   attachedObject.falling = true;
   attachedObject.vx = balloon.vx * 0.45;
   attachedObject.vy = Math.max(0, balloon.vy * 0.25);
+  attachedObject.platformId = null;
   selectedObject = attachedObject;
   attachedObject = null;
   attachedBalloonCount = 0;
@@ -1230,6 +1344,7 @@ attachmentButton.addEventListener("click", () => {
   attachedObject.falling = false;
   attachedObject.vx = 0;
   attachedObject.vy = 0;
+  attachedObject.platformId = null;
   attachmentSide = selectedObject.x < balloon.x ? -1 : 1;
   if (gameState === "ready") {
     showMessage("🎈", "Balloon attached!", "Add extra balloons for more lifting power. Start the challenge when you’re ready.", "Start challenge");
