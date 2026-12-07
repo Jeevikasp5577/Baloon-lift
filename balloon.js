@@ -19,6 +19,12 @@ const WIDTH = canvas.width;
 const HEIGHT = canvas.height;
 const START_Y = 475;
 const GOAL_Y = 76;
+const LANDING_PLATFORM = {
+  left: WIDTH / 2 - 67,
+  top: GOAL_Y + 18,
+  width: 134,
+  height: 13
+};
 const MAX_ATTACHED_BALLOONS = 4;
 const BALLOON_LIFT_FORCE = 420;
 const HELPER_BALLOON_LIFT_FORCE = 190;
@@ -152,11 +158,11 @@ function drawGoal() {
   // The landing pad is a small golden platform at the top of the course.
   context.fillStyle = "#f4b94f";
   context.beginPath();
-  context.roundRect(WIDTH / 2 - 67, GOAL_Y + 18, 134, 13, 7);
+  context.roundRect(LANDING_PLATFORM.left, LANDING_PLATFORM.top, LANDING_PLATFORM.width, LANDING_PLATFORM.height, 7);
   context.fill();
   context.fillStyle = "#ffe39b";
   context.beginPath();
-  context.roundRect(WIDTH / 2 - 53, GOAL_Y + 18, 106, 4, 3);
+  context.roundRect(LANDING_PLATFORM.left + 14, LANDING_PLATFORM.top, LANDING_PLATFORM.width - 28, 4, 3);
   context.fill();
 
   context.fillStyle = "rgba(40, 91, 105, 0.66)";
