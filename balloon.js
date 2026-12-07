@@ -531,7 +531,7 @@ function update(deltaTime) {
   balloon.x += balloon.vx * deltaTime;
   balloon.y += balloon.vy * deltaTime;
 
-  balloon.x = Math.max(34, Math.min(WIDTH - 34, balloon.x));
+  resolveBalloonWalls();
   balloon.y = Math.max(38, Math.min(START_Y, balloon.y));
 
   clouds.forEach((cloud) => {
@@ -549,11 +549,8 @@ function updateReleasedObjects(deltaTime) {
   floatingObjects.forEach((object) => {
     if (!object.falling || object === attachedObject) return;
 
-    const radius = getObjectRadius(object);
-    const leftEdge = radius + 18;
-    const rightEdge = WIDTH - radius - 18;
-    const topEdge = radius + 6;
-    const floorEdge = HEIGHT - 10 - radius;
+    const previousX = object.x;
+    const previousY = object.y;
 
     object.vx += wind * 0.025 * deltaTime;
     object.vx *= Math.pow(0.96, deltaTime * 60);
@@ -561,24 +558,213 @@ function updateReleasedObjects(deltaTime) {
     object.x += object.vx * deltaTime;
     object.y += object.vy * deltaTime;
 
-    if (object.x < leftEdge) {
-      object.x = leftEdge;
-      object.vx = Math.abs(object.vx) * 0.35;
-    } else if (object.x > rightEdge) {
-      object.x = rightEdge;
-      object.vx = -Math.abs(object.vx) * 0.35;
-    }
-
-    if (object.y < topEdge) {
-      object.y = topEdge;
-      object.vy = Math.abs(object.vy) * 0.3;
-    } else if (object.y > floorEdge) {
-      object.y = floorEdge;
-      object.vy = object.vy > 55 ? -object.vy * 0.22 : 0;
-      object.vx *= 0.7;
-      if (Math.abs(object.vx) < 3) object.vx = 0;
-    }
+    resolveObjectEnvironment(object, previousX, previousY);
   });
+
+  resolveObjectCollisions();
+}
+
+function resolveObjectEnvironment(object, previousX, previousY) {
+  const radius = getObjectRadius(object);
+  const leftEdge = radius + 18;
+  const rightEdge = WIDTH - radius - 18;
+  const topEdge = radius + 6;
+
+  if (object.x < leftEdge) {
+    object.x = leftEdge;
+    object.vx = Math.abs(object.vx) * 0.35;
+  } else if (object.x > rightEdge) {
+    object.x = rightEdge;
+    object.vx = -Math.abs(object.vx) * 0.35;
+  }
+
+  if (object.y < topEdge) {
+    object.y = topEdge;
+    object.vy = Math.abs(object.vy) * 0.3;
+  }
+
+  resolvePlatformCollision(object, previousX, previousY, radius);
+
+  const floorY = getFloorYAt(object.x);
+  if (object.y + radius > floorY) {
+    object.y = floorY - radius;
+    object.vy = object.vy > 55 ? -object.vy * 0.22 : 0;
+    object.vx *= 0.7;
+    if (Math.abs(object.vx) < 3) object.vx = 0;
+  }
+}
+
+function resolvePlatformCollision(object, previousX, previousY, radius) {
+  const platformRight = LANDING_PLATFORM.left + LANDING_PLATFORM.width;
+  const platformBottom = LANDING_PLATFORM.top + LANDING_PLATFORM.height;
+  const overlapsPlatformX = object.x + radius > LANDING_PLATFORM.left
+    && object.x - radius < platformRight;
+
+  if (!overlapsPlatformX) return;
+
+  const crossedTop = previousY + radius <= LANDING_PLATFORM.top
+    && object.y + radius >= LANDING_PLATFORM.top
+    && object.vy > 0;
+  const crossedBottom = previousY - radius >= platformBottom
+    && object.y - radius <= platformBottom
+    && object.vy < 0;
+
+  if (crossedTop) {
+    object.y = LANDING_PLATFORM.top - radius;
+    object.vy = object.vy > 55 ? -object.vy * 0.2 : 0;
+    object.vx *= 0.82;
+    return;
+  }
+
+  if (crossedBottom) {
+    object.y = platformBottom + radius;
+    object.vy = Math.abs(object.vy) * 0.2;
+    object.vx *= 0.82;
+    return;
+  }
+
+  const overlapsPlatformY = object.y + radius > LANDING_PLATFORM.top
+    && object.y - radius < platformBottom;
+
+  if (!overlapsPlatformY) return;
+
+  const crossedLeft = previousX + radius <= LANDING_PLATFORM.left
+    && object.x + radius > LANDING_PLATFORM.left
+    && object.vx > 0;
+  const crossedRight = previousX - radius >= platformRight
+    && object.x - radius < platformRight
+    && object.vx < 0;
+
+  if (crossedLeft) {
+    object.x = LANDING_PLATFORM.left - radius;
+    object.vx = -Math.abs(object.vx) * 0.35;
+  } else if (crossedRight) {
+    object.x = platformRight + radius;
+    object.vx = Math.abs(object.vx) * 0.35;
+  }
+}
+
+function getFloorYAt(x) {
+  const middleX = WIDTH * 0.45;
+  let startX;
+  let controlX;
+  let endX;
+  let startY;
+  let controlY;
+  let endY;
+
+  if (x <= middleX) {
+    startX = 0;
+    controlX = WIDTH * 0.22;
+    endX = middleX;
+    startY = HEIGHT - 8;
+    controlY = HEIGHT - 28;
+    endY = HEIGHT - 8;
+  } else {
+    startX = middleX;
+    controlX = WIDTH * 0.72;
+    endX = WIDTH;
+    startY = HEIGHT - 8;
+    controlY = HEIGHT + 3;
+    endY = HEIGHT - 14;
+  }
+
+  let low = 0;
+  let high = 1;
+  let amount = 0.5;
+
+  for (let step = 0; step < 12; step += 1) {
+    amount = (low + high) / 2;
+    const inverse = 1 - amount;
+    const curveX = inverse * inverse * startX
+      + 2 * inverse * amount * controlX
+      + amount * amount * endX;
+
+    if (curveX < x) low = amount;
+    else high = amount;
+  }
+
+  const inverse = 1 - amount;
+  return inverse * inverse * startY
+    + 2 * inverse * amount * controlY
+    + amount * amount * endY;
+}
+
+function resolveObjectCollisions() {
+  for (let firstIndex = 0; firstIndex < floatingObjects.length; firstIndex += 1) {
+    const first = floatingObjects[firstIndex];
+    for (let secondIndex = firstIndex + 1; secondIndex < floatingObjects.length; secondIndex += 1) {
+      const second = floatingObjects[secondIndex];
+      const firstMoves = first.falling && first !== attachedObject;
+      const secondMoves = second.falling && second !== attachedObject;
+
+      if (!firstMoves && !secondMoves) continue;
+
+      const firstPosition = getObjectPosition(first);
+      const secondPosition = getObjectPosition(second);
+      let dx = secondPosition.x - firstPosition.x;
+      let dy = secondPosition.y - firstPosition.y;
+      let distance = Math.sqrt(dx * dx + dy * dy);
+      const minimumDistance = getObjectRadius(first) + getObjectRadius(second);
+
+      if (distance >= minimumDistance) continue;
+      if (distance === 0) {
+        dx = 0;
+        dy = 1;
+        distance = 1;
+      }
+
+      const normalX = dx / distance;
+      const normalY = dy / distance;
+      const firstInverseMass = firstMoves ? 1 / first.mass : 0;
+      const secondInverseMass = secondMoves ? 1 / second.mass : 0;
+      const inverseMassTotal = firstInverseMass + secondInverseMass;
+      const overlap = minimumDistance - distance + 0.1;
+      const firstPreviousX = first.x;
+      const firstPreviousY = first.y;
+      const secondPreviousX = second.x;
+      const secondPreviousY = second.y;
+
+      if (firstMoves) {
+        first.x -= normalX * overlap * (firstInverseMass / inverseMassTotal);
+        first.y -= normalY * overlap * (firstInverseMass / inverseMassTotal);
+      }
+      if (secondMoves) {
+        second.x += normalX * overlap * (secondInverseMass / inverseMassTotal);
+        second.y += normalY * overlap * (secondInverseMass / inverseMassTotal);
+      }
+
+      const relativeVelocity = (second.vx - first.vx) * normalX
+        + (second.vy - first.vy) * normalY;
+
+      if (relativeVelocity < 0) {
+        const impulse = -(1 + 0.2) * relativeVelocity / inverseMassTotal;
+        if (firstMoves) {
+          first.vx -= impulse * firstInverseMass * normalX;
+          first.vy -= impulse * firstInverseMass * normalY;
+        }
+        if (secondMoves) {
+          second.vx += impulse * secondInverseMass * normalX;
+          second.vy += impulse * secondInverseMass * normalY;
+        }
+      }
+
+      if (firstMoves) resolveObjectEnvironment(first, firstPreviousX, firstPreviousY);
+      if (secondMoves) resolveObjectEnvironment(second, secondPreviousX, secondPreviousY);
+    }
+  }
+}
+
+function resolveBalloonWalls() {
+  const wallEdge = 34;
+
+  if (balloon.x < wallEdge) {
+    balloon.x = wallEdge;
+    balloon.vx = Math.abs(balloon.vx) * 0.3;
+  } else if (balloon.x > WIDTH - wallEdge) {
+    balloon.x = WIDTH - wallEdge;
+    balloon.vx = -Math.abs(balloon.vx) * 0.3;
+  }
 }
 
 function checkCollisions() {
@@ -595,6 +781,8 @@ function checkCollisions() {
     }
   }
 
+  resolveBalloonObjectCollisions();
+
   const inLandingZone = Math.abs(balloon.x - WIDTH / 2) < 75;
   if (balloon.y <= GOAL_Y + 35 && inLandingZone && balloon.vy < 65) {
     finishGame(true);
@@ -608,6 +796,59 @@ function checkCollisions() {
 
   if (balloon.y >= START_Y && balloon.vy > 100) {
     finishGame(false);
+  }
+}
+
+function resolveBalloonObjectCollisions() {
+  for (const object of floatingObjects) {
+    if (object === attachedObject) continue;
+
+    const position = getObjectPosition(object);
+    let dx = balloon.x - position.x;
+    let dy = balloon.y - position.y;
+    let distance = Math.sqrt(dx * dx + dy * dy);
+    const minimumDistance = balloon.radius + getObjectRadius(object);
+
+    if (distance >= minimumDistance) continue;
+    if (distance === 0) {
+      dx = 1;
+      dy = 0;
+      distance = 1;
+    }
+
+    const normalX = dx / distance;
+    const normalY = dy / distance;
+    const previousX = object.x;
+    const previousY = object.y;
+    const objectMoves = object.falling;
+    const balloonInverseMass = 1 / balloon.mass;
+    const objectInverseMass = objectMoves ? 1 / object.mass : 0;
+    const inverseMassTotal = balloonInverseMass + objectInverseMass;
+    const relativeVelocity = (balloon.vx - object.vx) * normalX
+      + (balloon.vy - object.vy) * normalY;
+    const overlap = minimumDistance - distance + 0.1;
+
+    balloon.x += normalX * overlap * (balloonInverseMass / inverseMassTotal);
+    balloon.y += normalY * overlap * (balloonInverseMass / inverseMassTotal);
+
+    if (objectMoves) {
+      object.x -= normalX * overlap * (objectInverseMass / inverseMassTotal);
+      object.y -= normalY * overlap * (objectInverseMass / inverseMassTotal);
+    }
+
+    if (relativeVelocity < 0) {
+      const impulse = -(1 + 0.25) * relativeVelocity / inverseMassTotal;
+      balloon.vx += impulse * balloonInverseMass * normalX;
+      balloon.vy += impulse * balloonInverseMass * normalY;
+
+      if (objectMoves) {
+        object.vx -= impulse * objectInverseMass * normalX;
+        object.vy -= impulse * objectInverseMass * normalY;
+      }
+    }
+
+    resolveBalloonWalls();
+    if (objectMoves) resolveObjectEnvironment(object, previousX, previousY);
   }
 }
 
