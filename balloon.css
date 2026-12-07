@@ -171,6 +171,35 @@ h1 span {
   gap: 7px;
 }
 
+.progress-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.timer-stat {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.timer-stat[hidden] {
+  display: none;
+}
+
+.timer-stat strong {
+  color: #37515d;
+  font-family: Outfit, sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.timer-stat.timer-warning strong {
+  color: var(--coral);
+}
+
 .progress-track {
   height: 7px;
   overflow: hidden;

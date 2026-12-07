@@ -6,6 +6,8 @@ const context = canvas.getContext("2d");
 const altitudeDisplay = document.getElementById("altitude");
 const windDisplay = document.getElementById("wind");
 const progressFill = document.getElementById("progress-fill");
+const timerStat = document.getElementById("timer-stat");
+const levelTimerDisplay = document.getElementById("level-timer");
 const messagePanel = document.getElementById("message-panel");
 const messageIcon = document.getElementById("message-icon");
 const messageTitle = document.getElementById("message-title");
@@ -29,6 +31,7 @@ const LANDING_PLATFORM = {
   width: 134,
   height: 13
 };
+const LEVEL_TWO_DURATION = 60;
 const MOVING_PLATFORM_TEMPLATES = [
   { id: "lower-platform", label: "SLIDE", x: 190, y: 390, width: 170, height: 14, rangeX: 92, rangeY: 0, speed: 0.9, phase: 0.4, color: "#5cb9ad" },
   { id: "upper-platform", label: "LIFT", x: 630, y: 255, width: 150, height: 14, rangeX: 0, rangeY: 64, speed: 0.72, phase: 1.8, color: "#a18ad8" }
@@ -87,6 +90,7 @@ let wind = 0;
 let animationFrame = 0;
 let currentLevel = 1;
 let targetHeight = 300;
+let remainingTime = LEVEL_TWO_DURATION;
 let levelCompleted = false;
 let selectedObject = null;
 let attachedObject = null;
@@ -650,6 +654,15 @@ function update(deltaTime) {
 
   if (gameState !== "playing") return;
 
+  if (currentLevel === 2) {
+    remainingTime = Math.max(0, remainingTime - deltaTime);
+    if (remainingTime === 0) {
+      updateDisplays();
+      finishGame(false, "time");
+      return;
+    }
+  }
+
   const helperBalloonCount = Math.max(0, attachedBalloonCount - 1);
   const liftForce = keys.lift
     ? BALLOON_LIFT_FORCE + helperBalloonCount * HELPER_BALLOON_LIFT_FORCE
@@ -1115,9 +1128,13 @@ function resolveBalloonObjectCollisions() {
 function updateDisplays() {
   const progress = Math.max(0, Math.min(1, (START_Y - balloon.y) / (START_Y - GOAL_Y)));
   const altitude = Math.round(progress * 1000);
+  const totalSeconds = Math.ceil(remainingTime);
   altitudeDisplay.textContent = `${altitude} m`;
   progressFill.style.width = `${Math.round(progress * 100)}%`;
   windDisplay.textContent = wind > 4 ? "→" : wind < -4 ? "←" : "↔";
+  timerStat.hidden = currentLevel !== 2;
+  levelTimerDisplay.textContent = `${Math.floor(totalSeconds / 60)}:${String(totalSeconds % 60).padStart(2, "0")}`;
+  timerStat.classList.toggle("timer-warning", currentLevel === 2 && totalSeconds <= 10);
 }
 
 function updateLevelInfo() {
@@ -1152,6 +1169,7 @@ function checkLevelCompletion() {
 function loadLevel(level) {
   currentLevel = level;
   targetHeight = level === 1 ? 300 : 650;
+  remainingTime = LEVEL_TWO_DURATION;
   floatingObjects = makeLevelObjects(level === 1 ? levelOneObjects : levelTwoObjects);
   clouds = makeLevelClouds(level === 1 ? levelOneClouds : levelTwoClouds);
   balloon.x = WIDTH / 2;
@@ -1249,7 +1267,7 @@ function showMessage(icon, title, text, buttonText, action = "start") {
   messagePanel.hidden = false;
 }
 
-function finishGame(won) {
+function finishGame(won, reason = "hazard") {
   gameState = won ? "won" : "lost";
   keys.left = false;
   keys.right = false;
@@ -1257,9 +1275,12 @@ function finishGame(won) {
 
   if (won) {
     showMessage("🏆", "Sky high! You made it!", "A perfect landing on the golden pad. Ready for another flight?", "Play again");
+  } else if (reason === "time") {
+    showMessage("⏰", "Time's up!", "The Level 2 countdown reached zero. Try again and lift the heavy box faster!", "Retry Level 2", "replay");
   } else {
     showMessage("💨", "Whoops — cloud bump!", "A gentle lift and a little steering will get you there. Give it another go!", "Try again");
   }
+  updateDisplays();
 }
 
 function startGame() {
@@ -1268,6 +1289,7 @@ function startGame() {
   balloon.vx = 0;
   balloon.vy = 0;
   elapsed = 0;
+  remainingTime = LEVEL_TWO_DURATION;
   clouds = makeLevelClouds(currentLevel === 1 ? levelOneClouds : levelTwoClouds);
   keys.left = false;
   keys.right = false;
