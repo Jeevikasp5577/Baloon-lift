@@ -6,6 +6,7 @@ const context = canvas.getContext("2d");
 const altitudeDisplay = document.getElementById("altitude");
 const windDisplay = document.getElementById("wind");
 const progressFill = document.getElementById("progress-fill");
+const balloonsRemainingDisplay = document.getElementById("balloons-remaining");
 const timerStat = document.getElementById("timer-stat");
 const levelTimerDisplay = document.getElementById("level-timer");
 const messagePanel = document.getElementById("message-panel");
@@ -37,6 +38,7 @@ const MOVING_PLATFORM_TEMPLATES = [
   { id: "upper-platform", label: "LIFT", x: 630, y: 255, width: 150, height: 14, rangeX: 0, rangeY: 64, speed: 0.72, phase: 1.8, color: "#a18ad8" }
 ];
 const MAX_ATTACHED_BALLOONS = 4;
+const BALLOON_STOCK = MAX_ATTACHED_BALLOONS;
 const BALLOON_LIFT_FORCE = 420;
 const HELPER_BALLOON_LIFT_FORCE = 190;
 const keys = { left: false, right: false, lift: false };
@@ -91,6 +93,7 @@ let animationFrame = 0;
 let currentLevel = 1;
 let targetHeight = 300;
 let remainingTime = LEVEL_TWO_DURATION;
+let balloonsRemaining = BALLOON_STOCK;
 let levelCompleted = false;
 let selectedObject = null;
 let attachedObject = null;
@@ -1143,8 +1146,8 @@ function updateLevelInfo() {
   levelName.textContent = isFirstLevel ? "LEVEL 1 · LOW-HAZARD ROOM" : "LEVEL 2 · HEAVY LIFT";
   targetHeightDisplay.textContent = `Target height: ${targetHeight} m`;
   levelDescription.textContent = isFirstLevel
-    ? "Select the light box, attach a balloon, then hold Space or Lift until it reaches the target line."
-    : "Lift the heavy box to 650 m. Add balloons and time your route around moving platforms and clouds.";
+    ? "Select the light box and use up to 4 balloons to lift it to the target line."
+    : "Lift the heavy box to 650 m with 4 balloons. Time your route around moving platforms and clouds.";
 }
 
 function checkLevelCompletion() {
@@ -1170,6 +1173,7 @@ function loadLevel(level) {
   currentLevel = level;
   targetHeight = level === 1 ? 300 : 650;
   remainingTime = LEVEL_TWO_DURATION;
+  balloonsRemaining = BALLOON_STOCK;
   floatingObjects = makeLevelObjects(level === 1 ? levelOneObjects : levelTwoObjects);
   clouds = makeLevelClouds(level === 1 ? levelOneClouds : levelTwoClouds);
   balloon.x = WIDTH / 2;
@@ -1195,8 +1199,8 @@ function loadLevel(level) {
     "🎈",
     isFirstLevel ? "Ready to rise?" : "Level 2 ready!",
     isFirstLevel
-      ? "Attach a balloon to the light box and raise it to the 300 m target."
-      : "Attach balloons to the heavy box, then avoid moving platforms on the way to 650 m.",
+      ? "Use your 4 balloons wisely: attach them to the light box and raise it to 300 m."
+      : "Use your 4 balloons wisely to lift the heavy box to 650 m and avoid moving platforms.",
     "Start challenge"
   );
 }
@@ -1216,21 +1220,29 @@ function findObjectAt(x, y) {
 }
 
 function updateAttachmentControls() {
+  balloonsRemainingDisplay.textContent = balloonsRemaining;
+
   if (attachedObject) {
     const balloonWord = attachedBalloonCount === 1 ? "balloon" : "balloons";
     objectStatus.textContent = `${attachedBalloonCount} ${balloonWord} helping lift the ${attachedObject.label}. Hold Space to rise.`;
-    attachmentButton.textContent = attachedBalloonCount < MAX_ATTACHED_BALLOONS
-      ? `Add balloon (${attachedBalloonCount}/${MAX_ATTACHED_BALLOONS})`
-      : `Max balloons (${MAX_ATTACHED_BALLOONS})`;
-    attachmentButton.disabled = attachedBalloonCount >= MAX_ATTACHED_BALLOONS;
+    attachmentButton.textContent = balloonsRemaining === 0
+      ? "No balloons left"
+      : attachedBalloonCount < MAX_ATTACHED_BALLOONS
+        ? `Add balloon (${attachedBalloonCount}/${MAX_ATTACHED_BALLOONS})`
+        : `Max balloons (${MAX_ATTACHED_BALLOONS})`;
+    attachmentButton.disabled = balloonsRemaining === 0 || attachedBalloonCount >= MAX_ATTACHED_BALLOONS;
     releaseButton.hidden = false;
   } else if (selectedObject) {
-    objectStatus.textContent = `Selected ${selectedObject.label}. Attach a balloon to lift it.`;
-    attachmentButton.textContent = "Attach balloon";
-    attachmentButton.disabled = false;
+    objectStatus.textContent = balloonsRemaining > 0
+      ? `Selected ${selectedObject.label}. Attach a balloon to lift it.`
+      : `No balloons remain to attach to the ${selectedObject.label}.`;
+    attachmentButton.textContent = balloonsRemaining > 0 ? "Attach balloon" : "No balloons left";
+    attachmentButton.disabled = balloonsRemaining === 0;
     releaseButton.hidden = true;
   } else {
-    objectStatus.textContent = "Click a box or star in the canvas to select it.";
+    objectStatus.textContent = balloonsRemaining > 0
+      ? "Click a box or star in the canvas to select it."
+      : "No balloons remain. Retry the level to refill your supply.";
     attachmentButton.textContent = "Attach balloon";
     attachmentButton.disabled = true;
     releaseButton.hidden = true;
@@ -1274,11 +1286,11 @@ function finishGame(won, reason = "hazard") {
   keys.lift = false;
 
   if (won) {
-    showMessage("🏆", "Sky high! You made it!", "A perfect landing on the golden pad. Ready for another flight?", "Play again");
+    showMessage("🏆", "Sky high! You made it!", "A perfect landing on the golden pad. Ready for another flight?", "Play again", "replay");
   } else if (reason === "time") {
     showMessage("⏰", "Time's up!", "The Level 2 countdown reached zero. Try again and lift the heavy box faster!", "Retry Level 2", "replay");
   } else {
-    showMessage("💨", "Whoops — cloud bump!", "A gentle lift and a little steering will get you there. Give it another go!", "Try again");
+    showMessage("💨", "Whoops — cloud bump!", "A gentle lift and a little steering will get you there. Give it another go!", "Try again", "replay");
   }
   updateDisplays();
 }
@@ -1359,9 +1371,15 @@ canvas.addEventListener("pointermove", (event) => {
 });
 
 attachmentButton.addEventListener("click", () => {
+  if (balloonsRemaining === 0) {
+    updateAttachmentControls();
+    return;
+  }
+
   if (attachedObject) {
     if (attachedBalloonCount < MAX_ATTACHED_BALLOONS) {
       attachedBalloonCount += 1;
+      balloonsRemaining -= 1;
       if (gameState === "ready") {
         const balloonWord = attachedBalloonCount === 1 ? "balloon" : "balloons";
         showMessage("🎈", `${attachedBalloonCount} ${balloonWord} attached!`, "Extra balloons provide more lift for heavier objects. Start when you’re ready.", "Start challenge");
@@ -1375,6 +1393,7 @@ attachmentButton.addEventListener("click", () => {
 
   attachedObject = selectedObject;
   attachedBalloonCount = 1;
+  balloonsRemaining -= 1;
   attachedObject.falling = false;
   attachedObject.vx = 0;
   attachedObject.vy = 0;

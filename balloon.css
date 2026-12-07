@@ -95,7 +95,7 @@ h1 span {
 .game-topbar {
   min-height: 70px;
   display: grid;
-  grid-template-columns: 1fr minmax(180px, 1.6fr) 1fr;
+  grid-template-columns: minmax(75px, 1fr) minmax(180px, 1.6fr) minmax(45px, 0.6fr) minmax(75px, 0.9fr);
   align-items: center;
   gap: 24px;
   padding: 13px 25px;
@@ -452,8 +452,26 @@ canvas {
 
   .game-topbar {
     min-height: 60px;
-    gap: 12px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
     padding: 10px 14px;
+  }
+
+  .progress-wrap {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .stat-right {
+    grid-column: 2;
+    grid-row: 1;
+    justify-items: center;
+  }
+
+  .balloon-stock-stat {
+    grid-column: 3;
+    grid-row: 1;
+    justify-items: end;
   }
 
   .level-instructions {
