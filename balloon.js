@@ -103,7 +103,7 @@ const levelTwoObjects = [
 ];
 
 const levelThreeObjects = [
-  { type: "box", label: "sky crate", x: 790, y: 350, size: 38, color: "#72c8e8", accent: "#ff9f68", phase: 1.3, mass: 2.5, targetHeight: 700, targetColor: "#7189cf" },
+  { type: "box", label: "sky crate", x: 790, y: 315, size: 38, color: "#72c8e8", accent: "#ff9f68", phase: 1.3, mass: 2.5, targetHeight: 700, targetColor: "#7189cf" },
   { type: "box", label: "cargo box", x: 165, y: 420, size: 29, color: "#ff8fa3", accent: "#ffe082", phase: 3.4, mass: 0.9, targetHeight: 500, targetColor: "#d99b43" },
   { type: "star", label: "gold star", x: 575, y: 420, size: 22, color: "#ffd166", phase: 0.5, mass: 0.1, targetHeight: 350, targetColor: "#4ea88d" }
 ];
@@ -129,6 +129,9 @@ let attachmentSide = 1;
 function makeLevelObjects(templates) {
   return templates.map((object) => ({
     ...object,
+    spawnX: object.x,
+    spawnY: object.y,
+    spawnPhase: object.phase,
     falling: false,
     completed: false,
     vx: 0,
@@ -398,11 +401,34 @@ function drawStartZone() {
 
 function drawHazard(cloud) {
   const drift = Math.sin(elapsed * 1.3 + cloud.phase) * 18;
-  drawCloud(cloud.x + drift, cloud.y, cloud.width, cloud.height, "#fffdf9");
-  drawCloud(cloud.x + drift, cloud.y - 2, cloud.width * 0.82, cloud.height * 0.78, "#ffffff");
+  const cloudX = cloud.x + drift;
+  if (currentLevel === 3) {
+    context.save();
+    context.shadowColor = "rgba(255, 112, 145, 0.62)";
+    context.shadowBlur = 14;
+    drawCloud(cloudX, cloud.y, cloud.width, cloud.height, "#a98bcb");
+    context.shadowBlur = 0;
+    drawCloud(cloudX, cloud.y - 2, cloud.width * 0.82, cloud.height * 0.78, "#d6c1ed");
+    context.fillStyle = "#ffd166";
+    context.beginPath();
+    context.moveTo(cloudX - 5, cloud.y + 3);
+    context.lineTo(cloudX + 3, cloud.y + 3);
+    context.lineTo(cloudX - 1, cloud.y + 12);
+    context.lineTo(cloudX + 7, cloud.y + 12);
+    context.lineTo(cloudX - 5, cloud.y + 26);
+    context.lineTo(cloudX - 2, cloud.y + 16);
+    context.lineTo(cloudX - 9, cloud.y + 16);
+    context.closePath();
+    context.fill();
+    context.restore();
+    return;
+  }
+
+  drawCloud(cloudX, cloud.y, cloud.width, cloud.height, "#fffdf9");
+  drawCloud(cloudX, cloud.y - 2, cloud.width * 0.82, cloud.height * 0.78, "#ffffff");
   context.fillStyle = "rgba(102, 160, 174, 0.45)";
   context.beginPath();
-  context.ellipse(cloud.x + drift, cloud.y + 17, cloud.width * 0.29, 4, 0, 0, Math.PI * 2);
+  context.ellipse(cloudX, cloud.y + 17, cloud.width * 0.29, 4, 0, 0, Math.PI * 2);
   context.fill();
 }
 
@@ -776,10 +802,15 @@ function updateReleasedObjects(deltaTime) {
   const currentPlatforms = getStagePlatforms();
 
   floatingObjects.forEach((object) => {
-    if (!object.falling || object.completed || object === attachedObject) return;
+    if (object.completed || object === attachedObject) return;
 
     const previousX = object.x;
-    const previousY = object.y;
+    const previousY = object.falling ? object.y : getObjectPosition(object).y;
+    if (!object.falling) {
+      resolveObjectCloudCollisions(object);
+      return;
+    }
+
     if (carryObjectWithPlatform(object, deltaTime, previousPlatforms, currentPlatforms)) {
       resolveObjectEnvironment(object, previousX, previousY, previousPlatforms, currentPlatforms, deltaTime);
       return;
@@ -855,7 +886,7 @@ function resolveObjectEnvironment(
     resolvePlatformCollision(object, previousX, previousY, radius, platform, previousPlatform, deltaTime);
   });
 
-  if (currentLevel >= 2) resolveObjectCloudCollisions(object);
+  if (resolveObjectCloudCollisions(object)) return;
 
   const floorY = getFloorYAt(object.x);
   if (object.y + radius > floorY) {
@@ -984,39 +1015,123 @@ function resolvePlatformCollision(
 
 function resolveObjectCloudCollisions(object) {
   const radius = getObjectRadius(object);
+  const position = getObjectPosition(object);
 
-  clouds.forEach((cloud) => {
+  for (const cloud of clouds) {
     const cloudX = cloud.x + Math.sin(elapsed * 1.3 + cloud.phase) * 18;
     const radiusX = cloud.width * 0.36 + radius * 0.65;
     const radiusY = cloud.height * 0.42 + radius * 0.72;
-    const dx = object.x - cloudX;
-    const dy = object.y - cloud.y;
+    const dx = position.x - cloudX;
+    const dy = position.y - cloud.y;
     const normalizedDistance = Math.sqrt((dx * dx) / (radiusX * radiusX) + (dy * dy) / (radiusY * radiusY));
 
-    if (normalizedDistance >= 1) return;
-
-    object.platformId = null;
-    let normalX = 0;
-    let normalY = -1;
-    if (dx !== 0 || dy !== 0) {
-      const length = Math.sqrt(dx * dx + dy * dy);
-      normalX = dx / length;
-      normalY = dy / length;
-      const scale = 1 / normalizedDistance;
-      object.x = cloudX + dx * scale;
-      object.y = cloud.y + dy * scale;
-    } else {
-      object.y = cloud.y - radiusY;
+    if (normalizedDistance < 1) {
+      resetObjectAfterHazard(object);
+      return true;
     }
+  }
 
-    const cloudVelocityX = cloud.speed + Math.cos(elapsed * 1.3 + cloud.phase) * 23.4;
-    const relativeVelocity = (object.vx - cloudVelocityX) * normalX + object.vy * normalY;
-    if (relativeVelocity < 0) {
-      const impulse = 1.3 * relativeVelocity;
-      object.vx -= impulse * normalX;
-      object.vy -= impulse * normalY;
-    }
-  });
+  return false;
+}
+
+function findSafeObjectSpawn(object) {
+  const radius = getObjectRadius(object);
+  const resetsBalloon = attachedObject === object;
+  const fallbackX = WIDTH * 0.35;
+  const fallbackY = Math.min(START_Y - radius - 8, getFloorYAt(fallbackX) - radius - 8);
+  const candidates = [
+    { x: object.spawnX, y: object.spawnY },
+    { x: object.spawnX, y: object.spawnY - 48 },
+    { x: object.spawnX - 60, y: object.spawnY },
+    { x: object.spawnX + 60, y: object.spawnY },
+    { x: object.spawnX, y: object.spawnY - 96 },
+    { x: fallbackX, y: fallbackY },
+    { x: WIDTH * 0.25, y: fallbackY },
+    { x: WIDTH * 0.7, y: fallbackY },
+    { x: WIDTH * 0.8, y: fallbackY }
+  ];
+
+  for (const candidate of candidates) {
+    if (isSafeObjectSpawn(object, candidate.x, candidate.y, resetsBalloon)) return candidate;
+  }
+
+  throw new Error(`No safe reset position found for ${object.label}.`);
+}
+
+function isSafeObjectSpawn(object, x, y, resetsBalloon) {
+  const radius = getObjectRadius(object);
+  const bob = Math.sin(elapsed * 2 + object.spawnPhase) * 5;
+  const positionY = y + bob;
+  const floorY = getFloorYAt(x);
+  if (x - radius < 18 || x + radius > WIDTH - 18 || positionY - radius < 6 || positionY + radius > floorY) return false;
+
+  const balloonX = resetsBalloon ? WIDTH / 2 : balloon.x;
+  const balloonY = resetsBalloon ? START_Y : balloon.y;
+  const balloonDistanceX = x - balloonX;
+  const balloonDistanceY = positionY - balloonY;
+  const balloonClearance = radius + balloon.radius;
+  if (balloonDistanceX * balloonDistanceX + balloonDistanceY * balloonDistanceY < balloonClearance * balloonClearance) return false;
+
+  for (const platform of getStagePlatforms()) {
+    const nearestX = Math.max(platform.left, Math.min(platform.left + platform.width, x));
+    const nearestY = Math.max(platform.top, Math.min(platform.top + platform.height, positionY));
+    const dx = x - nearestX;
+    const dy = positionY - nearestY;
+    if (dx * dx + dy * dy < radius * radius) return false;
+  }
+
+  for (const cloud of clouds) {
+    const cloudX = cloud.x + Math.sin(elapsed * 1.3 + cloud.phase) * 18;
+    const radiusX = cloud.width * 0.36 + radius * 0.65;
+    const radiusY = cloud.height * 0.42 + radius * 0.72;
+    const dx = x - cloudX;
+    const dy = positionY - cloud.y;
+    if ((dx * dx) / (radiusX * radiusX) + (dy * dy) / (radiusY * radiusY) < 1) return false;
+  }
+
+  for (const other of floatingObjects) {
+    if (other === object) continue;
+    const otherPosition = getObjectPosition(other);
+    const minimumDistance = radius + getObjectRadius(other);
+    const dx = x - otherPosition.x;
+    const dy = positionY - otherPosition.y;
+    if (dx * dx + dy * dy < minimumDistance * minimumDistance) return false;
+  }
+
+  return true;
+}
+
+function resetBalloonToStart() {
+  balloon.x = WIDTH / 2;
+  balloon.y = START_Y;
+  balloon.vx = 0;
+  balloon.vy = 0;
+}
+
+function resetObjectAfterHazard(object) {
+  const safeSpawn = findSafeObjectSpawn(object);
+  const wasAttached = attachedObject === object;
+  object.x = safeSpawn.x;
+  object.y = safeSpawn.y;
+  object.phase = object.spawnPhase;
+  object.falling = false;
+  object.completed = false;
+  object.vx = 0;
+  object.vy = 0;
+  object.platformId = null;
+
+  if (wasAttached) {
+    balloonsRemaining = Math.min(BALLOON_STOCK, balloonsRemaining + attachedBalloonCount);
+    attachedObject = null;
+    attachedBalloonCount = 0;
+    selectedObject = object;
+    resetBalloonToStart();
+    attachmentSide = object.x < balloon.x ? -1 : 1;
+  }
+
+  updateAttachmentControls();
+  objectStatus.textContent = `${object.label} hit a moving hazard and was reset to a safe position.`;
+  updateDisplays();
 }
 
 function getFloorYAt(x) {
@@ -1212,13 +1327,18 @@ function checkCollisions(previousBalloonX = balloon.x, previousBalloonY = balloo
     const attachedDy = attachedPosition ? attachedPosition.y - cloud.y : Infinity;
 
     const balloonHitsCloud = (dx * dx) / (hitWidth * hitWidth) + (dy * dy) / (hitHeight * hitHeight) < 1;
-    const attachedObjectHitsCloud = currentLevel >= 2
-      && attachedPosition
+    const attachedObjectHitsCloud = attachedPosition
       && (attachedDx * attachedDx) / (attachedHitWidth * attachedHitWidth)
         + (attachedDy * attachedDy) / (attachedHitHeight * attachedHitHeight) < 1;
 
     if (balloonHitsCloud || attachedObjectHitsCloud) {
-      finishGame(false);
+      if (attachedObject) {
+        resetObjectAfterHazard(attachedObject);
+      } else {
+        resetBalloonToStart();
+        objectStatus.textContent = "The balloon hit a moving hazard and returned to the launch area.";
+        updateDisplays();
+      }
       return;
     }
   }
