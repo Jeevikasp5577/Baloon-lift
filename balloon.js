@@ -21,6 +21,7 @@ const levelBadge = document.getElementById("level-badge");
 const levelName = document.getElementById("level-name");
 const targetHeightDisplay = document.getElementById("target-height");
 const levelDescription = document.getElementById("level-description");
+const objectProgressDisplay = document.getElementById("object-progress");
 
 const WIDTH = canvas.width;
 const HEIGHT = canvas.height;
@@ -72,15 +73,15 @@ const backgroundClouds = [
 ];
 
 const levelOneObjects = [
-  { type: "box", label: "light box", x: 750, y: 405, size: 24, color: "#ff8fa3", accent: "#ffe082", phase: 0.8, mass: 0.25 }
+  { type: "box", label: "light box", x: 750, y: 405, size: 24, color: "#ff8fa3", accent: "#ffe082", phase: 0.8, mass: 0.25, targetHeight: 300, targetColor: "#4ea88d" },
+  { type: "star", label: "tiny star", x: 190, y: 415, size: 17, color: "#ffd166", phase: 1.6, mass: 0.1, targetHeight: 450, targetColor: "#d99b43" },
+  { type: "box", label: "medium box", x: 570, y: 405, size: 28, color: "#9b8de2", accent: "#fff0a3", phase: 2.8, mass: 0.65, targetHeight: 600, targetColor: "#7189cf" }
 ];
 
 const levelTwoObjects = [
-  { type: "box", label: "heavy box", x: 790, y: 355, size: 36, color: "#72c8e8", accent: "#ff9f68", phase: 1.8, mass: 2.2, falling: false, vx: 0, vy: 0 },
-  { type: "star", label: "small star", x: 140, y: 220, size: 21, color: "#ffd166", phase: 0.5, mass: 0.1, falling: false, vx: 0, vy: 0 },
-  { type: "star", label: "tiny star", x: 775, y: 150, size: 16, color: "#b28dff", phase: 3.1, mass: 0.08, falling: false, vx: 0, vy: 0 },
-  { type: "box", label: "light box", x: 165, y: 420, size: 23, color: "#ff8fa3", accent: "#ffe082", phase: 4.4, mass: 0.25, falling: false, vx: 0, vy: 0 },
-  { type: "box", label: "tiny box", x: 575, y: 420, size: 20, color: "#8bd1a8", accent: "#fff0a3", phase: 2.9, mass: 0.18, falling: false, vx: 0, vy: 0 }
+  { type: "box", label: "heavy box", x: 790, y: 355, size: 36, color: "#72c8e8", accent: "#ff9f68", phase: 1.8, mass: 2.2, targetHeight: 650, targetColor: "#7189cf" },
+  { type: "box", label: "medium box", x: 165, y: 420, size: 27, color: "#ff8fa3", accent: "#ffe082", phase: 4.4, mass: 0.65, targetHeight: 450, targetColor: "#d99b43" },
+  { type: "star", label: "small star", x: 575, y: 420, size: 21, color: "#ffd166", phase: 0.5, mass: 0.1, targetHeight: 300, targetColor: "#4ea88d" }
 ];
 
 let floatingObjects = makeLevelObjects(levelOneObjects);
@@ -91,7 +92,6 @@ let elapsed = 0;
 let wind = 0;
 let animationFrame = 0;
 let currentLevel = 1;
-let targetHeight = 300;
 let remainingTime = LEVEL_TWO_DURATION;
 let balloonsRemaining = BALLOON_STOCK;
 let levelCompleted = false;
@@ -104,6 +104,7 @@ function makeLevelObjects(templates) {
   return templates.map((object) => ({
     ...object,
     falling: false,
+    completed: false,
     vx: 0,
     vy: 0,
     platformId: null
@@ -282,35 +283,38 @@ function drawMovingPlatforms() {
   });
 }
 
-function getTargetY() {
-  return START_Y - (targetHeight / 1000) * (START_Y - GOAL_Y);
+function getTargetY(height) {
+  return START_Y - (height / 1000) * (START_Y - GOAL_Y);
 }
 
 function drawTargetHeight() {
-  const y = getTargetY();
-  const label = `TARGET · ${targetHeight} m`;
+  floatingObjects.forEach((object) => {
+    const y = getTargetY(object.targetHeight);
+    const label = `${object.completed ? "DONE" : object.label.toUpperCase()} · ${object.targetHeight} m`;
+    const targetColor = object.completed ? "#4ea88d" : object.targetColor;
 
-  context.save();
-  context.setLineDash([8, 6]);
-  context.strokeStyle = "rgba(54, 145, 119, 0.78)";
-  context.lineWidth = 2;
-  context.beginPath();
-  context.moveTo(20, y);
-  context.lineTo(WIDTH - 20, y);
-  context.stroke();
-  context.setLineDash([]);
+    context.save();
+    context.setLineDash([8, 6]);
+    context.strokeStyle = targetColor;
+    context.lineWidth = 2;
+    context.beginPath();
+    context.moveTo(20, y);
+    context.lineTo(WIDTH - 20, y);
+    context.stroke();
+    context.setLineDash([]);
 
-  context.font = "800 10px 'DM Sans', sans-serif";
-  const labelWidth = context.measureText(label).width + 16;
-  context.fillStyle = "rgba(250, 255, 246, 0.94)";
-  context.beginPath();
-  context.roundRect(25, y - 20, labelWidth, 16, 8);
-  context.fill();
-  context.fillStyle = "#397f6e";
-  context.textAlign = "left";
-  context.textBaseline = "middle";
-  context.fillText(label, 33, y - 12);
-  context.restore();
+    context.font = "800 10px 'DM Sans', sans-serif";
+    const labelWidth = context.measureText(label).width + 16;
+    context.fillStyle = "rgba(250, 255, 246, 0.94)";
+    context.beginPath();
+    context.roundRect(25, y - 20, labelWidth, 16, 8);
+    context.fill();
+    context.fillStyle = targetColor;
+    context.textAlign = "left";
+    context.textBaseline = "middle";
+    context.fillText(label, 33, y - 12);
+    context.restore();
+  });
 }
 
 function drawStartZone() {
@@ -359,11 +363,15 @@ function drawFloatingObject(object) {
     drawGiftBox(object);
   }
 
-  if (object === selectedObject || object === attachedObject) {
+  if (object.completed || object === selectedObject || object === attachedObject) {
     const radius = getObjectRadius(object) + 8;
-    const label = object === attachedObject ? "ATTACHED" : "SELECTED";
+    const label = object.completed
+      ? "DELIVERED"
+      : object === attachedObject
+        ? "ATTACHED"
+        : "SELECTED";
 
-    context.strokeStyle = object === attachedObject ? "#ff765f" : "#ffffff";
+    context.strokeStyle = object.completed ? "#4ea88d" : object === attachedObject ? "#ff765f" : "#ffffff";
     context.lineWidth = 2;
     context.setLineDash([4, 3]);
     context.beginPath();
@@ -373,7 +381,7 @@ function drawFloatingObject(object) {
 
     context.font = "800 9px 'DM Sans', sans-serif";
     const labelWidth = context.measureText(label).width + 14;
-    context.fillStyle = object === attachedObject ? "#ff765f" : "#4d8290";
+    context.fillStyle = object.completed ? "#4ea88d" : object === attachedObject ? "#ff765f" : "#4d8290";
     context.beginPath();
     context.roundRect(-labelWidth / 2, -radius - 19, labelWidth, 15, 7);
     context.fill();
@@ -457,6 +465,8 @@ function drawHelperBalloon(x, y, radius, color) {
 }
 
 function getObjectPosition(object) {
+  if (object.completed) return { x: object.x, y: object.y };
+
   if (object === attachedObject) {
     const offset = balloon.radius + getObjectRadius(object) + 8;
     const radius = getObjectRadius(object);
@@ -701,7 +711,7 @@ function updateReleasedObjects(deltaTime) {
   const currentPlatforms = getStagePlatforms();
 
   floatingObjects.forEach((object) => {
-    if (!object.falling || object === attachedObject) return;
+    if (!object.falling || object.completed || object === attachedObject) return;
 
     if (carryObjectWithPlatform(object, deltaTime, previousPlatforms, currentPlatforms)) return;
 
@@ -1060,8 +1070,8 @@ function checkCollisions() {
 
   const inLandingZone = Math.abs(balloon.x - WIDTH / 2) < 75;
   if (balloon.y <= GOAL_Y + 35 && inLandingZone && balloon.vy < 65) {
-    finishGame(true);
-    return;
+    balloon.y = GOAL_Y + 35;
+    balloon.vy = Math.max(0, balloon.vy);
   }
 
   if (balloon.y <= 38 && !inLandingZone) {
@@ -1144,34 +1154,84 @@ function updateLevelInfo() {
   const isFirstLevel = currentLevel === 1;
   levelBadge.textContent = isFirstLevel ? "Level 1 · Easy lift" : "Level 2 · Heavy lift";
   levelName.textContent = isFirstLevel ? "LEVEL 1 · LOW-HAZARD ROOM" : "LEVEL 2 · HEAVY LIFT";
-  targetHeightDisplay.textContent = `Target height: ${targetHeight} m`;
   levelDescription.textContent = isFirstLevel
-    ? "Select the light box and use up to 4 balloons to lift it to the target line."
-    : "Lift the heavy box to 650 m with 4 balloons. Time your route around moving platforms and clouds.";
+    ? "Choose an object, attach a balloon, and lift it to its colored target line."
+    : "Lift each weighted object to its colored target. Use extra balloons for heavier objects.";
+  updateTargetHeightDisplay();
+  updateObjectProgress();
+}
+
+function updateTargetHeightDisplay() {
+  const activeObject = attachedObject || selectedObject;
+  targetHeightDisplay.textContent = activeObject
+    ? `${activeObject.label}: ${activeObject.targetHeight} m`
+    : "Select an object for its target";
+}
+
+function updateObjectProgress() {
+  const completedCount = floatingObjects.filter((object) => object.completed).length;
+  const objectStatuses = floatingObjects.map((object) => {
+    const status = object.completed ? "done" : "waiting";
+    return `${object.label} (${object.mass} wt, ${object.targetHeight} m): ${status}`;
+  });
+
+  objectProgressDisplay.textContent = `Targets reached: ${completedCount}/${floatingObjects.length} · ${objectStatuses.join(" · ")}`;
 }
 
 function checkLevelCompletion() {
   if (levelCompleted || floatingObjects.length === 0) return;
 
-  const targetObject = floatingObjects[0];
-  if (getObjectPosition(targetObject).y <= getTargetY()) {
-    levelCompleted = true;
-    gameState = "complete";
-    keys.left = false;
-    keys.right = false;
-    keys.lift = false;
+  let completedAnotherObject = false;
+  floatingObjects.forEach((object) => {
+    if (object.completed) return;
 
-    if (currentLevel === 1) {
-      showMessage("🏅", "Level 1 Complete!", `You lifted the light box to ${targetHeight} m. Ready for a heavier challenge?`, "Continue to Level 2", "continue");
-    } else {
-      showMessage("🏆", "Level 2 Complete!", `Great lift — you reached the ${targetHeight} m target.`, "Replay Level 2", "replay");
+    const position = getObjectPosition(object);
+    const targetY = getTargetY(object.targetHeight);
+    if (position.y > targetY) return;
+
+    object.x = position.x;
+    object.y = targetY;
+    object.falling = false;
+    object.completed = true;
+    object.vx = 0;
+    object.vy = 0;
+    object.platformId = null;
+    if (selectedObject === object) selectedObject = null;
+
+    if (attachedObject === object) {
+      attachedObject = null;
+      attachedBalloonCount = 0;
+      balloon.x = WIDTH / 2;
+      balloon.y = START_Y;
+      balloon.vx = 0;
+      balloon.vy = 0;
     }
+    completedAnotherObject = true;
+  });
+
+  if (completedAnotherObject) {
+    updateAttachmentControls();
+    updateObjectProgress();
+    updateDisplays();
+  }
+
+  if (!floatingObjects.every((object) => object.completed)) return;
+
+  levelCompleted = true;
+  gameState = "complete";
+  keys.left = false;
+  keys.right = false;
+  keys.lift = false;
+
+  if (currentLevel === 1) {
+    showMessage("🏅", "Level 1 Complete!", "Every object reached its target. Ready for a heavier challenge?", "Continue to Level 2", "continue");
+  } else {
+    showMessage("🏆", "Level 2 Complete!", "Every weighted object reached its target. Great lifting!", "Replay Level 2", "replay");
   }
 }
 
 function loadLevel(level) {
   currentLevel = level;
-  targetHeight = level === 1 ? 300 : 650;
   remainingTime = LEVEL_TWO_DURATION;
   balloonsRemaining = BALLOON_STOCK;
   floatingObjects = makeLevelObjects(level === 1 ? levelOneObjects : levelTwoObjects);
@@ -1208,6 +1268,8 @@ function loadLevel(level) {
 function findObjectAt(x, y) {
   for (let index = floatingObjects.length - 1; index >= 0; index -= 1) {
     const object = floatingObjects[index];
+    if (object.completed) continue;
+
     const position = getObjectPosition(object);
     const hitRadius = getObjectRadius(object) + 10;
     const dx = x - position.x;
@@ -1221,10 +1283,11 @@ function findObjectAt(x, y) {
 
 function updateAttachmentControls() {
   balloonsRemainingDisplay.textContent = balloonsRemaining;
+  updateTargetHeightDisplay();
 
   if (attachedObject) {
     const balloonWord = attachedBalloonCount === 1 ? "balloon" : "balloons";
-    objectStatus.textContent = `${attachedBalloonCount} ${balloonWord} helping lift the ${attachedObject.label}. Hold Space to rise.`;
+    objectStatus.textContent = `${attachedObject.label} (${attachedObject.mass} wt) · ${attachedBalloonCount} ${balloonWord} lifting. Hold Space to rise.`;
     attachmentButton.textContent = balloonsRemaining === 0
       ? "No balloons left"
       : attachedBalloonCount < MAX_ATTACHED_BALLOONS
@@ -1234,14 +1297,14 @@ function updateAttachmentControls() {
     releaseButton.hidden = false;
   } else if (selectedObject) {
     objectStatus.textContent = balloonsRemaining > 0
-      ? `Selected ${selectedObject.label}. Attach a balloon to lift it.`
+      ? `Selected ${selectedObject.label} (${selectedObject.mass} wt), target ${selectedObject.targetHeight} m. Attach a balloon.`
       : `No balloons remain to attach to the ${selectedObject.label}.`;
     attachmentButton.textContent = balloonsRemaining > 0 ? "Attach balloon" : "No balloons left";
     attachmentButton.disabled = balloonsRemaining === 0;
     releaseButton.hidden = true;
   } else {
     objectStatus.textContent = balloonsRemaining > 0
-      ? "Click a box or star in the canvas to select it."
+      ? "Click an unfinished object to select and lift it individually."
       : "No balloons remain. Retry the level to refill your supply.";
     attachmentButton.textContent = "Attach balloon";
     attachmentButton.disabled = true;

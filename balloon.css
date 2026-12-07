@@ -137,6 +137,12 @@ h1 span {
   line-height: 1.4;
 }
 
+.level-instructions .object-progress {
+  color: #678d80;
+  font-size: 10px;
+  font-weight: 700;
+}
+
 .stat {
   display: grid;
   gap: 3px;
