@@ -11,6 +11,8 @@ const messageIcon = document.getElementById("message-icon");
 const messageTitle = document.getElementById("message-title");
 const messageText = document.getElementById("message-text");
 const startButton = document.getElementById("start-button");
+const objectStatus = document.getElementById("object-status");
+const attachmentButton = document.getElementById("attachment-button");
 
 const WIDTH = canvas.width;
 const HEIGHT = canvas.height;
@@ -51,6 +53,9 @@ let lastTime = 0;
 let elapsed = 0;
 let wind = 0;
 let animationFrame = 0;
+let selectedObject = null;
+let attachedObject = null;
+let attachmentSide = 1;
 
 function drawCloud(x, y, width, height, color) {
   context.fillStyle = color;
@@ -82,10 +87,14 @@ function drawScene() {
   drawWalls();
   drawGoal();
   clouds.forEach(drawHazard);
-  floatingObjects.forEach(drawFloatingObject);
+  floatingObjects.forEach((object) => {
+    if (object !== attachedObject) drawFloatingObject(object);
+  });
   drawGround();
   drawStartZone();
+  drawAttachedConnection();
   drawBalloon();
+  if (attachedObject) drawFloatingObject(attachedObject);
 }
 
 function drawWalls() {
@@ -179,11 +188,10 @@ function drawHazard(cloud) {
 }
 
 function drawFloatingObject(object) {
-  const bob = Math.sin(elapsed * 2 + object.phase) * 5;
-  const y = object.y + bob;
+  const position = getObjectPosition(object);
 
   context.save();
-  context.translate(object.x, y);
+  context.translate(position.x, position.y);
 
   if (object.type === "star") {
     drawStar(object.size, object.color);
@@ -195,7 +203,64 @@ function drawFloatingObject(object) {
     drawGiftBox(object);
   }
 
+  if (object === selectedObject || object === attachedObject) {
+    const radius = getObjectRadius(object) + 8;
+    const label = object === attachedObject ? "ATTACHED" : "SELECTED";
+
+    context.strokeStyle = object === attachedObject ? "#ff765f" : "#ffffff";
+    context.lineWidth = 2;
+    context.setLineDash([4, 3]);
+    context.beginPath();
+    context.arc(0, 0, radius, 0, Math.PI * 2);
+    context.stroke();
+    context.setLineDash([]);
+
+    context.font = "800 9px 'DM Sans', sans-serif";
+    const labelWidth = context.measureText(label).width + 14;
+    context.fillStyle = object === attachedObject ? "#ff765f" : "#4d8290";
+    context.beginPath();
+    context.roundRect(-labelWidth / 2, -radius - 19, labelWidth, 15, 7);
+    context.fill();
+    context.fillStyle = "#ffffff";
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.fillText(label, 0, -radius - 11.5);
+  }
+
   context.restore();
+}
+
+function drawAttachedConnection() {
+  if (!attachedObject) return;
+
+  const position = getObjectPosition(attachedObject);
+  const startX = balloon.x + attachmentSide * 9;
+  const startY = balloon.y + 48;
+  const endX = position.x - attachmentSide * (getObjectRadius(attachedObject) * 0.65);
+
+  context.strokeStyle = "#8b6656";
+  context.lineWidth = 2;
+  context.beginPath();
+  context.moveTo(startX, startY);
+  context.quadraticCurveTo((startX + endX) / 2, startY + 10, endX, position.y);
+  context.stroke();
+}
+
+function getObjectPosition(object) {
+  if (object === attachedObject) {
+    const offset = balloon.radius + getObjectRadius(object) + 8;
+    const x = Math.max(34, Math.min(WIDTH - 34, balloon.x + attachmentSide * offset));
+    return { x, y: balloon.y + 35 };
+  }
+
+  return {
+    x: object.x,
+    y: object.y + Math.sin(elapsed * 2 + object.phase) * 5
+  };
+}
+
+function getObjectRadius(object) {
+  return object.type === "star" ? object.size : object.size / 2;
 }
 
 function drawStar(size, color) {
@@ -440,6 +505,46 @@ function updateDisplays() {
   windDisplay.textContent = wind > 4 ? "→" : wind < -4 ? "←" : "↔";
 }
 
+function findObjectAt(x, y) {
+  for (let index = floatingObjects.length - 1; index >= 0; index -= 1) {
+    const object = floatingObjects[index];
+    const position = getObjectPosition(object);
+    const hitRadius = getObjectRadius(object) + 10;
+    const dx = x - position.x;
+    const dy = y - position.y;
+
+    if (dx * dx + dy * dy <= hitRadius * hitRadius) return object;
+  }
+
+  return null;
+}
+
+function updateAttachmentControls() {
+  if (attachedObject) {
+    objectStatus.textContent = `Balloon attached to ${attachedObject.type === "box" ? "a gift box" : "a star"}.`;
+    attachmentButton.textContent = "Release balloon";
+    attachmentButton.disabled = false;
+  } else if (selectedObject) {
+    objectStatus.textContent = `Selected ${selectedObject.type === "box" ? "a gift box" : "a star"}. Attach it to the balloon.`;
+    attachmentButton.textContent = "Attach balloon";
+    attachmentButton.disabled = false;
+  } else {
+    objectStatus.textContent = "Click a box or star in the canvas to select it.";
+    attachmentButton.textContent = "Attach balloon";
+    attachmentButton.disabled = true;
+  }
+}
+
+function releaseAttachedObject() {
+  const position = getObjectPosition(attachedObject);
+  attachedObject.x = position.x;
+  attachedObject.y = position.y;
+  attachedObject.phase = 0;
+  selectedObject = attachedObject;
+  attachedObject = null;
+  updateAttachmentControls();
+}
+
 function showMessage(icon, title, text, buttonText) {
   messageIcon.textContent = icon;
   messageTitle.textContent = title;
@@ -503,6 +608,45 @@ document.addEventListener("keyup", (event) => {
 
 startButton.addEventListener("click", startGame);
 
+canvas.addEventListener("click", (event) => {
+  const bounds = canvas.getBoundingClientRect();
+  const x = ((event.clientX - bounds.left) / bounds.width) * WIDTH;
+  const y = ((event.clientY - bounds.top) / bounds.height) * HEIGHT;
+  const clickedObject = findObjectAt(x, y);
+
+  if (attachedObject) {
+    selectedObject = attachedObject;
+  } else {
+    selectedObject = clickedObject;
+    if (selectedObject) {
+      attachmentSide = selectedObject.x < balloon.x ? -1 : 1;
+    }
+  }
+
+  updateAttachmentControls();
+});
+
+canvas.addEventListener("pointermove", (event) => {
+  const bounds = canvas.getBoundingClientRect();
+  const x = ((event.clientX - bounds.left) / bounds.width) * WIDTH;
+  const y = ((event.clientY - bounds.top) / bounds.height) * HEIGHT;
+  canvas.style.cursor = findObjectAt(x, y) ? "pointer" : "default";
+});
+
+attachmentButton.addEventListener("click", () => {
+  if (attachedObject) {
+    releaseAttachedObject();
+    return;
+  }
+
+  if (!selectedObject) return;
+
+  attachedObject = selectedObject;
+  attachmentSide = selectedObject.x < balloon.x ? -1 : 1;
+  if (gameState === "ready") startGame();
+  updateAttachmentControls();
+});
+
 document.querySelectorAll("[data-control]").forEach((button) => {
   const control = button.dataset.control;
   const press = (event) => {
@@ -521,4 +665,5 @@ document.querySelectorAll("[data-control]").forEach((button) => {
 });
 
 updateDisplays();
+updateAttachmentControls();
 animationFrame = requestAnimationFrame(gameLoop);
