@@ -14,6 +14,10 @@ const startButton = document.getElementById("start-button");
 const objectStatus = document.getElementById("object-status");
 const attachmentButton = document.getElementById("attachment-button");
 const releaseButton = document.getElementById("release-button");
+const levelBadge = document.getElementById("level-badge");
+const levelName = document.getElementById("level-name");
+const targetHeightDisplay = document.getElementById("target-height");
+const levelDescription = document.getElementById("level-description");
 
 const WIDTH = canvas.width;
 const HEIGHT = canvas.height;
@@ -39,11 +43,17 @@ const balloon = {
   mass: 1
 };
 
-const clouds = [
+const levelOneClouds = [
+  { x: 760, y: 285, width: 82, height: 34, speed: 13, phase: 1.4 }
+];
+
+const levelTwoClouds = [
   { x: 265, y: 380, width: 104, height: 42, speed: 20, phase: 0.4 },
   { x: 685, y: 280, width: 116, height: 45, speed: 24, phase: 2.1 },
   { x: 355, y: 178, width: 108, height: 42, speed: 19, phase: 4.2 }
 ];
+
+let clouds = levelOneClouds.map((cloud) => ({ ...cloud }));
 
 const backgroundClouds = [
   { x: 95, y: 115, size: 0.75 },
@@ -52,23 +62,45 @@ const backgroundClouds = [
   { x: 830, y: 430, size: 0.7 }
 ];
 
-const floatingObjects = [
-  { type: "star", label: "small star", x: 140, y: 220, size: 21, color: "#ffd166", phase: 0.5, mass: 0.1, falling: false, vx: 0, vy: 0 },
+const levelOneObjects = [
+  { type: "box", label: "light box", x: 750, y: 405, size: 24, color: "#ff8fa3", accent: "#ffe082", phase: 0.8, mass: 0.25 }
+];
+
+const levelTwoObjects = [
   { type: "box", label: "heavy box", x: 790, y: 355, size: 36, color: "#72c8e8", accent: "#ff9f68", phase: 1.8, mass: 2.2, falling: false, vx: 0, vy: 0 },
+  { type: "star", label: "small star", x: 140, y: 220, size: 21, color: "#ffd166", phase: 0.5, mass: 0.1, falling: false, vx: 0, vy: 0 },
   { type: "star", label: "tiny star", x: 775, y: 150, size: 16, color: "#b28dff", phase: 3.1, mass: 0.08, falling: false, vx: 0, vy: 0 },
   { type: "box", label: "light box", x: 165, y: 420, size: 23, color: "#ff8fa3", accent: "#ffe082", phase: 4.4, mass: 0.25, falling: false, vx: 0, vy: 0 },
   { type: "box", label: "tiny box", x: 575, y: 420, size: 20, color: "#8bd1a8", accent: "#fff0a3", phase: 2.9, mass: 0.18, falling: false, vx: 0, vy: 0 }
 ];
+
+let floatingObjects = makeLevelObjects(levelOneObjects);
 
 let gameState = "ready";
 let lastTime = 0;
 let elapsed = 0;
 let wind = 0;
 let animationFrame = 0;
+let currentLevel = 1;
+let targetHeight = 300;
+let levelCompleted = false;
 let selectedObject = null;
 let attachedObject = null;
 let attachedBalloonCount = 0;
 let attachmentSide = 1;
+
+function makeLevelObjects(templates) {
+  return templates.map((object) => ({
+    ...object,
+    falling: false,
+    vx: 0,
+    vy: 0
+  }));
+}
+
+function makeLevelClouds(templates) {
+  return templates.map((cloud) => ({ ...cloud }));
+}
 
 function drawCloud(x, y, width, height, color) {
   context.fillStyle = color;
@@ -99,6 +131,7 @@ function drawScene() {
 
   drawWalls();
   drawGoal();
+  drawTargetHeight();
   clouds.forEach(drawHazard);
   floatingObjects.forEach((object) => {
     if (object !== attachedObject) drawFloatingObject(object);
@@ -169,6 +202,37 @@ function drawGoal() {
   context.font = "700 11px 'DM Sans', sans-serif";
   context.textAlign = "center";
   context.fillText("LAND HERE", WIDTH / 2, GOAL_Y + 4);
+}
+
+function getTargetY() {
+  return START_Y - (targetHeight / 1000) * (START_Y - GOAL_Y);
+}
+
+function drawTargetHeight() {
+  const y = getTargetY();
+  const label = `TARGET · ${targetHeight} m`;
+
+  context.save();
+  context.setLineDash([8, 6]);
+  context.strokeStyle = "rgba(54, 145, 119, 0.78)";
+  context.lineWidth = 2;
+  context.beginPath();
+  context.moveTo(20, y);
+  context.lineTo(WIDTH - 20, y);
+  context.stroke();
+  context.setLineDash([]);
+
+  context.font = "800 10px 'DM Sans', sans-serif";
+  const labelWidth = context.measureText(label).width + 16;
+  context.fillStyle = "rgba(250, 255, 246, 0.94)";
+  context.beginPath();
+  context.roundRect(25, y - 20, labelWidth, 16, 8);
+  context.fill();
+  context.fillStyle = "#397f6e";
+  context.textAlign = "left";
+  context.textBaseline = "middle";
+  context.fillText(label, 33, y - 12);
+  context.restore();
 }
 
 function drawStartZone() {

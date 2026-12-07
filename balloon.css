@@ -102,6 +102,41 @@ h1 span {
   background: var(--cream);
 }
 
+.level-instructions {
+  padding: 9px 22px 10px;
+  border-top: 1px solid #f0f3ef;
+  background: #fffefa;
+}
+
+.level-instructions-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.level-instructions-heading strong {
+  color: #63828a;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+}
+
+#level-name {
+  color: #e87963;
+}
+
+#target-height {
+  color: #638f75;
+}
+
+.level-instructions p {
+  margin: 4px 0 0;
+  color: #82969c;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
 .stat {
   display: grid;
   gap: 3px;
@@ -390,6 +425,19 @@ canvas {
     min-height: 60px;
     gap: 12px;
     padding: 10px 14px;
+  }
+
+  .level-instructions {
+    padding: 8px 14px;
+  }
+
+  .level-instructions-heading strong {
+    font-size: 8px;
+    letter-spacing: 0.06em;
+  }
+
+  .level-instructions p {
+    font-size: 10px;
   }
 
   .stat-label {
