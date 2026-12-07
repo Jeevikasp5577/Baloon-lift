@@ -31,7 +31,7 @@ const LANDING_PLATFORM = {
 };
 const MOVING_PLATFORM_TEMPLATES = [
   { id: "lower-platform", label: "SLIDE", x: 190, y: 390, width: 170, height: 14, rangeX: 92, rangeY: 0, speed: 0.9, phase: 0.4, color: "#5cb9ad" },
-  { id: "upper-platform", label: "LIFT", x: 630, y: 255, width: 150, height: 14, rangeX: 86, rangeY: 42, speed: 0.72, phase: 1.8, color: "#a18ad8" }
+  { id: "upper-platform", label: "LIFT", x: 630, y: 255, width: 150, height: 14, rangeX: 0, rangeY: 64, speed: 0.72, phase: 1.8, color: "#a18ad8" }
 ];
 const MAX_ATTACHED_BALLOONS = 4;
 const BALLOON_LIFT_FORCE = 420;
@@ -698,7 +698,7 @@ function updateReleasedObjects(deltaTime) {
     object.x += object.vx * deltaTime;
     object.y += object.vy * deltaTime;
 
-    resolveObjectEnvironment(object, previousX, previousY);
+    resolveObjectEnvironment(object, previousX, previousY, previousPlatforms, currentPlatforms);
   });
 
   resolveObjectCollisions();
@@ -725,7 +725,13 @@ function carryObjectWithPlatform(object, deltaTime, previousPlatforms, currentPl
   return true;
 }
 
-function resolveObjectEnvironment(object, previousX, previousY) {
+function resolveObjectEnvironment(
+  object,
+  previousX,
+  previousY,
+  previousPlatforms = getStagePlatforms(),
+  currentPlatforms = getStagePlatforms()
+) {
   const radius = getObjectRadius(object);
   const leftEdge = radius + 18;
   const rightEdge = WIDTH - radius - 18;
@@ -744,8 +750,9 @@ function resolveObjectEnvironment(object, previousX, previousY) {
     object.vy = Math.abs(object.vy) * 0.3;
   }
 
-  getStagePlatforms().forEach((platform) => {
-    resolvePlatformCollision(object, previousX, previousY, radius, platform);
+  currentPlatforms.forEach((platform) => {
+    const previousPlatform = previousPlatforms.find((item) => item.id === platform.id) || platform;
+    resolvePlatformCollision(object, previousX, previousY, radius, platform, previousPlatform);
   });
 
   const floorY = getFloorYAt(object.x);
@@ -757,23 +764,28 @@ function resolveObjectEnvironment(object, previousX, previousY) {
   }
 }
 
-function resolvePlatformCollision(object, previousX, previousY, radius, platform) {
+function resolvePlatformCollision(object, previousX, previousY, radius, platform, previousPlatform) {
   const platformRight = platform.left + platform.width;
   const platformBottom = platform.top + platform.height;
-  const overlapsPlatformX = object.x + radius > platform.left
-    && object.x - radius < platformRight;
+  const previousPlatformBottom = previousPlatform.top + previousPlatform.height;
+  const previousRelativeX = previousX - previousPlatform.left;
+  const relativeX = object.x - platform.left;
+  const relativeY = object.y - platform.top;
+  const previousRelativeY = previousY - previousPlatform.top;
+  const overlapsPlatformX = Math.min(previousRelativeX, relativeX) + radius > 0
+    && Math.max(previousRelativeX, relativeX) - radius < platform.width;
 
   if (!overlapsPlatformX) {
     if (object.platformId === platform.id) object.platformId = null;
     return;
   }
 
-  const crossedTop = previousY + radius <= platform.top
+  const crossedTop = previousY + radius <= previousPlatform.top
     && object.y + radius >= platform.top
-    && object.vy > 0;
-  const crossedBottom = previousY - radius >= platformBottom
+    && relativeY - previousRelativeY > 0;
+  const crossedBottom = previousY - radius >= previousPlatformBottom
     && object.y - radius <= platformBottom
-    && object.vy < 0;
+    && relativeY - previousRelativeY < 0;
 
   if (crossedTop) {
     object.y = platform.top - radius;
@@ -791,17 +803,17 @@ function resolvePlatformCollision(object, previousX, previousY, radius, platform
     return;
   }
 
-  const overlapsPlatformY = object.y + radius > platform.top
-    && object.y - radius < platformBottom;
+  const overlapsPlatformY = Math.min(previousRelativeY, relativeY) + radius > 0
+    && Math.max(previousRelativeY, relativeY) - radius < platform.height;
 
   if (!overlapsPlatformY) return;
 
-  const crossedLeft = previousX + radius <= platform.left
-    && object.x + radius > platform.left
-    && object.vx > 0;
-  const crossedRight = previousX - radius >= platformRight
-    && object.x - radius < platformRight
-    && object.vx < 0;
+  const crossedLeft = previousRelativeX + radius <= 0
+    && relativeX + radius > 0
+    && relativeX - previousRelativeX > 0;
+  const crossedRight = previousRelativeX - radius >= previousPlatform.width
+    && relativeX - radius < platform.width
+    && relativeX - previousRelativeX < 0;
 
   if (crossedLeft) {
     object.x = platform.left - radius;
