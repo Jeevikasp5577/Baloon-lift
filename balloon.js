@@ -36,6 +36,7 @@ const LANDING_PLATFORM = {
   height: 13
 };
 const LEVEL_TWO_DURATION = 60;
+const LEVEL_THREE_DURATION = 45;
 const SCORE_PER_DELIVERY = 1000;
 const MOVING_PLATFORM_TEMPLATES = [
   { id: "lower-platform", label: "SLIDE", x: 190, y: 390, width: 170, height: 14, rangeX: 92, rangeY: 0, speed: 0.9, phase: 0.4, color: "#5cb9ad" },
@@ -66,6 +67,12 @@ const levelTwoClouds = [
   { x: 355, y: 178, width: 108, height: 42, speed: 19, phase: 4.2 }
 ];
 
+const levelThreeClouds = [
+  { x: 190, y: 360, width: 110, height: 44, speed: 30, phase: 1.2 },
+  { x: 700, y: 260, width: 118, height: 46, speed: 32, phase: 2.3 },
+  { x: 380, y: 165, width: 110, height: 42, speed: 27, phase: 4.7 }
+];
+
 let clouds = levelOneClouds.map((cloud) => ({ ...cloud }));
 
 const backgroundClouds = [
@@ -85,6 +92,12 @@ const levelTwoObjects = [
   { type: "box", label: "heavy box", x: 790, y: 355, size: 36, color: "#72c8e8", accent: "#ff9f68", phase: 1.8, mass: 2.2, targetHeight: 650, targetColor: "#7189cf" },
   { type: "box", label: "medium box", x: 165, y: 420, size: 27, color: "#ff8fa3", accent: "#ffe082", phase: 4.4, mass: 0.65, targetHeight: 450, targetColor: "#d99b43" },
   { type: "star", label: "small star", x: 575, y: 420, size: 21, color: "#ffd166", phase: 0.5, mass: 0.1, targetHeight: 300, targetColor: "#4ea88d" }
+];
+
+const levelThreeObjects = [
+  { type: "box", label: "sky crate", x: 790, y: 350, size: 38, color: "#72c8e8", accent: "#ff9f68", phase: 1.3, mass: 2.5, targetHeight: 700, targetColor: "#7189cf" },
+  { type: "box", label: "cargo box", x: 165, y: 420, size: 29, color: "#ff8fa3", accent: "#ffe082", phase: 3.4, mass: 0.9, targetHeight: 500, targetColor: "#d99b43" },
+  { type: "star", label: "gold star", x: 575, y: 420, size: 22, color: "#ffd166", phase: 0.5, mass: 0.1, targetHeight: 350, targetColor: "#4ea88d" }
 ];
 
 let floatingObjects = makeLevelObjects(levelOneObjects);
@@ -118,6 +131,13 @@ function makeLevelObjects(templates) {
 
 function makeLevelClouds(templates) {
   return templates.map((cloud) => ({ ...cloud }));
+}
+
+function getLevelConfig(level) {
+  if (level === 1) return { objects: levelOneObjects, clouds: levelOneClouds, duration: LEVEL_TWO_DURATION };
+  if (level === 2) return { objects: levelTwoObjects, clouds: levelTwoClouds, duration: LEVEL_TWO_DURATION };
+  if (level === 3) return { objects: levelThreeObjects, clouds: levelThreeClouds, duration: LEVEL_THREE_DURATION };
+  throw new RangeError(`Unsupported level: ${level}`);
 }
 
 function drawCloud(x, y, width, height, color) {
@@ -171,7 +191,7 @@ function drawScene() {
 
 function drawWalls() {
   const wallWidth = 17;
-  const wallColor = currentLevel === 2 ? "rgba(113, 92, 161, 0.3)" : "rgba(62, 151, 181, 0.24)";
+  const wallColor = currentLevel >= 2 ? "rgba(113, 92, 161, 0.3)" : "rgba(62, 151, 181, 0.24)";
 
   context.fillStyle = wallColor;
   context.fillRect(0, 0, wallWidth, HEIGHT);
@@ -231,7 +251,7 @@ function drawGoal() {
 }
 
 function getStagePlatforms(time = elapsed) {
-  if (currentLevel !== 2) return [];
+  if (currentLevel < 2) return [];
 
   const goalPlatform = {
     id: "goal-platform",
@@ -259,7 +279,7 @@ function getStagePlatforms(time = elapsed) {
 }
 
 function drawMovingPlatforms() {
-  if (currentLevel !== 2) return;
+  if (currentLevel < 2) return;
 
   getStagePlatforms().forEach((platform) => {
     if (!platform.moving) return;
@@ -681,7 +701,7 @@ function update(deltaTime) {
     return;
   }
 
-  if (currentLevel === 2) {
+  if (currentLevel >= 2) {
     remainingTime = Math.max(0, remainingTime - deltaTime);
     if (remainingTime === 0) {
       updateDisplays();
@@ -801,7 +821,7 @@ function resolveObjectEnvironment(
     resolvePlatformCollision(object, previousX, previousY, radius, platform, previousPlatform, deltaTime);
   });
 
-  if (currentLevel === 2) resolveObjectCloudCollisions(object);
+  if (currentLevel >= 2) resolveObjectCloudCollisions(object);
 
   const floorY = getFloorYAt(object.x);
   if (object.y + radius > floorY) {
@@ -1158,7 +1178,7 @@ function checkCollisions(previousBalloonX = balloon.x, previousBalloonY = balloo
     const attachedDy = attachedPosition ? attachedPosition.y - cloud.y : Infinity;
 
     const balloonHitsCloud = (dx * dx) / (hitWidth * hitWidth) + (dy * dy) / (hitHeight * hitHeight) < 1;
-    const attachedObjectHitsCloud = currentLevel === 2
+    const attachedObjectHitsCloud = currentLevel >= 2
       && attachedPosition
       && (attachedDx * attachedDx) / (attachedHitWidth * attachedHitWidth)
         + (attachedDy * attachedDy) / (attachedHitHeight * attachedHitHeight) < 1;
@@ -1254,9 +1274,9 @@ function updateDisplays() {
     : "—";
   progressFill.style.width = `${Math.round(progress * 100)}%`;
   windDisplay.textContent = wind > 4 ? "→" : wind < -4 ? "←" : "↔";
-  timerStat.hidden = currentLevel !== 2;
+  timerStat.hidden = currentLevel < 2;
   levelTimerDisplay.textContent = `${Math.floor(totalSeconds / 60)}:${String(totalSeconds % 60).padStart(2, "0")}`;
-  timerStat.classList.toggle("timer-warning", currentLevel === 2 && totalSeconds <= 10);
+  timerStat.classList.toggle("timer-warning", currentLevel >= 2 && totalSeconds <= 10);
   updateTargetHeightDisplay();
 }
 
@@ -1266,12 +1286,19 @@ function getHeightAtY(y) {
 }
 
 function updateLevelInfo() {
-  const isFirstLevel = currentLevel === 1;
-  levelBadge.textContent = isFirstLevel ? "Level 1 · Easy lift" : "Level 2 · Heavy lift";
-  levelName.textContent = isFirstLevel ? "LEVEL 1 · LOW-HAZARD ROOM" : "LEVEL 2 · HEAVY LIFT";
-  levelDescription.textContent = isFirstLevel
-    ? "Choose an object, attach a balloon, and lift it to its colored target line."
-    : "Lift each weighted object to its colored target. Use extra balloons for heavier objects.";
+  if (currentLevel === 1) {
+    levelBadge.textContent = "Level 1 · Easy lift";
+    levelName.textContent = "LEVEL 1 · LOW-HAZARD ROOM";
+    levelDescription.textContent = "Choose an object, attach a balloon, and lift it to its colored target line.";
+  } else if (currentLevel === 2) {
+    levelBadge.textContent = "Level 2 · Heavy lift";
+    levelName.textContent = "LEVEL 2 · HEAVY LIFT";
+    levelDescription.textContent = "Lift each weighted object to its colored target. Use extra balloons for heavier objects.";
+  } else {
+    levelBadge.textContent = "Level 3 · Cloud rush";
+    levelName.textContent = "LEVEL 3 · CLOUD RUSH";
+    levelDescription.textContent = "Lift the sky crate and cargo through faster clouds before time runs out.";
+  }
   updateTargetHeightDisplay();
   updateObjectProgress();
 }
@@ -1348,18 +1375,21 @@ function checkLevelCompletion() {
 
   if (currentLevel === 1) {
     showMessage("🏅", "You win! Level 1 complete.", "Every object reached its target. Ready for a heavier challenge?", "Continue to Level 2", "continue");
+  } else if (currentLevel === 2) {
+    showMessage("🏆", "You win! Level 2 complete.", "All three objects reached their target heights. Ready for the cloud rush?", "Continue to Level 3", "continue-level-3");
   } else {
-    showMessage("🏆", "You win! Level 2 complete.", "Every weighted object reached its target. Great lifting!", "Replay Level 2", "replay");
+    showMessage("🏆", "You win! Level 3 complete.", "Every object reached its target height. Incredible lifting!", "Replay Level 3", "replay");
   }
 }
 
 function loadLevel(level, resetScore = false) {
+  const config = getLevelConfig(level);
   if (resetScore) score = 0;
   currentLevel = level;
-  remainingTime = LEVEL_TWO_DURATION;
+  remainingTime = config.duration;
   balloonsRemaining = BALLOON_STOCK;
-  floatingObjects = makeLevelObjects(level === 1 ? levelOneObjects : levelTwoObjects);
-  clouds = makeLevelClouds(level === 1 ? levelOneClouds : levelTwoClouds);
+  floatingObjects = makeLevelObjects(config.objects);
+  clouds = makeLevelClouds(config.clouds);
   balloon.x = WIDTH / 2;
   balloon.y = START_Y;
   balloon.vx = 0;
@@ -1379,13 +1409,14 @@ function loadLevel(level, resetScore = false) {
   updateDisplays();
   updateAttachmentControls();
 
-  const isFirstLevel = level === 1;
   showMessage(
     "🎈",
-    isFirstLevel ? "Ready to rise?" : "Level 2 ready!",
-    isFirstLevel
+    level === 1 ? "Ready to rise?" : `Level ${level} ready!`,
+    level === 1
       ? "Use your 4 balloons wisely: attach them to the light box and raise it to 300 m."
-      : "Use your 4 balloons wisely to lift the heavy box to 650 m and avoid moving platforms.",
+      : level === 2
+        ? "Use your 4 balloons wisely to lift the heavy box to 650 m and avoid moving platforms."
+        : "Use two balloons for the heavy sky crate, then deliver every object before time runs out.",
     "Start challenge"
   );
 }
@@ -1478,9 +1509,9 @@ function finishGame(won, reason = "hazard") {
   if (won) {
     showMessage("🏆", "You win!", "A perfect landing on the golden pad. Ready for another flight?", "Play again", "replay");
   } else if (reason === "time") {
-    showMessage("⏰", "You lose — time's up!", "The Level 2 countdown reached zero. Try again and lift the heavy box faster!", "Retry Level 2", "replay");
+    showMessage("⏰", "You lose — time's up!", `The Level ${currentLevel} countdown reached zero. Try again and deliver every object faster!`, `Retry Level ${currentLevel}`, "replay");
   } else {
-    showMessage("💨", "You lose — cloud bump!", "A gentle lift and a little steering will get you there. Give it another go!", "Try again", "replay");
+    showMessage("💨", "You lose — cloud bump!", "A gentle lift and a little steering will get you there. Give it another go!", `Retry Level ${currentLevel}`, "replay");
   }
   updateDisplays();
 }
@@ -1491,8 +1522,9 @@ function startGame() {
   balloon.vx = 0;
   balloon.vy = 0;
   elapsed = 0;
-  remainingTime = LEVEL_TWO_DURATION;
-  clouds = makeLevelClouds(currentLevel === 1 ? levelOneClouds : levelTwoClouds);
+  const config = getLevelConfig(currentLevel);
+  remainingTime = config.duration;
+  clouds = makeLevelClouds(config.clouds);
   keys.left = false;
   keys.right = false;
   keys.lift = false;
@@ -1528,6 +1560,8 @@ startButton.addEventListener("click", () => {
   const action = startButton.dataset.action;
   if (action === "continue") {
     loadLevel(2);
+  } else if (action === "continue-level-3") {
+    loadLevel(3);
   } else if (action === "replay") {
     loadLevel(currentLevel, true);
   } else {
