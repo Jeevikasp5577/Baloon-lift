@@ -42,6 +42,14 @@ const MOVING_PLATFORM_TEMPLATES = [
   { id: "lower-platform", label: "SLIDE", x: 190, y: 390, width: 170, height: 14, rangeX: 92, rangeY: 0, speed: 0.9, phase: 0.4, color: "#5cb9ad" },
   { id: "upper-platform", label: "LIFT", x: 630, y: 255, width: 150, height: 14, rangeX: 0, rangeY: 64, speed: 0.72, phase: 1.8, color: "#a18ad8" }
 ];
+const LEVEL_THREE_PLATFORM_TEMPLATES = [
+  { id: "lower-left-gate", label: "GATE 1", left: 30, top: 350, width: 350, height: 18, color: "#e5a56e", blocksBalloon: true },
+  { id: "lower-right-gate", label: "GATE 1", left: 535, top: 350, width: 395, height: 18, color: "#e5a56e", blocksBalloon: true },
+  { id: "upper-left-gate", label: "GATE 2", left: 30, top: 225, width: 210, height: 18, color: "#8f82c2", blocksBalloon: true },
+  { id: "upper-right-gate", label: "GATE 2", left: 395, top: 225, width: 535, height: 18, color: "#8f82c2", blocksBalloon: true },
+  { id: "side-ledge-left", label: "LEDGE", left: 55, top: 285, width: 140, height: 14, color: "#5daeb4", blocksBalloon: true },
+  { id: "side-ledge-right", label: "LEDGE", left: 765, top: 285, width: 140, height: 14, color: "#5daeb4", blocksBalloon: true }
+];
 const MAX_ATTACHED_BALLOONS = 4;
 const BALLOON_STOCK = MAX_ATTACHED_BALLOONS;
 const BALLOON_LIFT_FORCE = 420;
@@ -155,19 +163,26 @@ function drawScene() {
   if (currentLevel === 1) {
     sky.addColorStop(0, "#83d0e9");
     sky.addColorStop(1, "#d4f1f3");
-  } else {
+  } else if (currentLevel === 2) {
     sky.addColorStop(0, "#7ebcdd");
     sky.addColorStop(0.55, "#b9d8e8");
     sky.addColorStop(1, "#d7d0ed");
+  } else {
+    sky.addColorStop(0, "#252b55");
+    sky.addColorStop(0.58, "#665b91");
+    sky.addColorStop(1, "#e29c88");
   }
   context.fillStyle = sky;
   context.fillRect(0, 0, WIDTH, HEIGHT);
 
-  // Soft sunlight and distant clouds add depth to the sky.
-  context.fillStyle = "rgba(255, 246, 202, 0.42)";
+  context.fillStyle = currentLevel === 3
+    ? "rgba(255, 209, 157, 0.34)"
+    : "rgba(255, 246, 202, 0.42)";
   context.beginPath();
   context.arc(820, 90, 48, 0, Math.PI * 2);
   context.fill();
+
+  if (currentLevel === 3) drawLevelThreeStars();
 
   backgroundClouds.forEach((cloud) => {
     drawCloud(cloud.x, cloud.y, 100 * cloud.size, 44 * cloud.size, "rgba(255, 255, 255, 0.48)");
@@ -176,7 +191,7 @@ function drawScene() {
   drawWalls();
   if (currentLevel > 1) drawGoal();
   drawTargetHeight();
-  drawMovingPlatforms();
+  drawStagePlatforms();
   clouds.forEach(drawHazard);
   floatingObjects.forEach((object) => {
     if (object !== attachedObject) drawFloatingObject(object);
@@ -187,6 +202,20 @@ function drawScene() {
   drawBalloon();
   drawHelperBalloons();
   if (attachedObject) drawFloatingObject(attachedObject);
+}
+
+function drawLevelThreeStars() {
+  const stars = [
+    [78, 70, 1.5], [185, 140, 1], [302, 65, 1.3], [452, 115, 1.6],
+    [590, 52, 1], [722, 150, 1.4], [890, 190, 1], [847, 52, 1.2]
+  ];
+
+  context.fillStyle = "rgba(255, 255, 255, 0.78)";
+  stars.forEach(([x, y, radius]) => {
+    context.beginPath();
+    context.arc(x, y, radius, 0, Math.PI * 2);
+    context.fill();
+  });
 }
 
 function drawWalls() {
@@ -261,6 +290,11 @@ function getStagePlatforms(time = elapsed) {
     height: LANDING_PLATFORM.height,
     moving: false
   };
+  if (currentLevel === 3) {
+    const levelThreePlatforms = LEVEL_THREE_PLATFORM_TEMPLATES.map((platform) => ({ ...platform, moving: false }));
+    return [goalPlatform, ...levelThreePlatforms];
+  }
+
   const movingPlatforms = MOVING_PLATFORM_TEMPLATES.map((platform) => {
     const phase = time * platform.speed + platform.phase;
     return {
@@ -278,11 +312,11 @@ function getStagePlatforms(time = elapsed) {
   return [goalPlatform, ...movingPlatforms];
 }
 
-function drawMovingPlatforms() {
+function drawStagePlatforms() {
   if (currentLevel < 2) return;
 
   getStagePlatforms().forEach((platform) => {
-    if (!platform.moving) return;
+    if (platform.id === "goal-platform") return;
 
     context.save();
     context.shadowColor = "rgba(54, 72, 108, 0.24)";
@@ -1115,7 +1149,7 @@ function resolveBalloonPlatformCollisions(previousBalloonX, previousBalloonY, de
   const currentPlatforms = getStagePlatforms();
 
   currentPlatforms.forEach((platform) => {
-    if (!platform.moving) return;
+    if (!platform.moving && !platform.blocksBalloon) return;
     const previousPlatform = previousPlatforms.find((item) => item.id === platform.id) || platform;
 
     resolvePlatformCollision(
