@@ -95,6 +95,7 @@ let currentLevel = 1;
 let remainingTime = LEVEL_TWO_DURATION;
 let balloonsRemaining = BALLOON_STOCK;
 let levelCompleted = false;
+let waitingForNextObject = false;
 let selectedObject = null;
 let attachedObject = null;
 let attachedBalloonCount = 0;
@@ -1080,7 +1081,7 @@ function checkCollisions() {
   }
 
   if (balloon.y >= START_Y && balloon.vy > 100) {
-    finishGame(false);
+    if (!waitingForNextObject) finishGame(false);
   }
 }
 
@@ -1163,9 +1164,11 @@ function updateLevelInfo() {
 
 function updateTargetHeightDisplay() {
   const activeObject = attachedObject || selectedObject;
-  targetHeightDisplay.textContent = activeObject
-    ? `${activeObject.label}: ${activeObject.targetHeight} m`
-    : "Select an object for its target";
+  targetHeightDisplay.textContent = levelCompleted
+    ? "All targets complete"
+    : activeObject
+      ? `${activeObject.label}: ${activeObject.targetHeight} m`
+      : "Select an object for its target";
 }
 
 function updateObjectProgress() {
@@ -1201,10 +1204,13 @@ function checkLevelCompletion() {
     if (attachedObject === object) {
       attachedObject = null;
       attachedBalloonCount = 0;
+      waitingForNextObject = true;
       balloon.x = WIDTH / 2;
       balloon.y = START_Y;
       balloon.vx = 0;
       balloon.vy = 0;
+    } else if (!attachedObject) {
+      waitingForNextObject = true;
     }
     completedAnotherObject = true;
   });
@@ -1219,9 +1225,11 @@ function checkLevelCompletion() {
 
   levelCompleted = true;
   gameState = "complete";
+  waitingForNextObject = false;
   keys.left = false;
   keys.right = false;
   keys.lift = false;
+  updateAttachmentControls();
 
   if (currentLevel === 1) {
     showMessage("🏅", "Level 1 Complete!", "Every object reached its target. Ready for a heavier challenge?", "Continue to Level 2", "continue");
@@ -1249,6 +1257,7 @@ function loadLevel(level) {
   keys.lift = false;
   elapsed = 0;
   levelCompleted = false;
+  waitingForNextObject = false;
   gameState = "ready";
   updateLevelInfo();
   updateDisplays();
@@ -1303,9 +1312,11 @@ function updateAttachmentControls() {
     attachmentButton.disabled = balloonsRemaining === 0;
     releaseButton.hidden = true;
   } else {
-    objectStatus.textContent = balloonsRemaining > 0
-      ? "Click an unfinished object to select and lift it individually."
-      : "No balloons remain. Retry the level to refill your supply.";
+    objectStatus.textContent = levelCompleted
+      ? "Every object reached its target."
+      : balloonsRemaining > 0
+        ? "Click an unfinished object to select and lift it individually."
+        : "No balloons remain. Retry the level to refill your supply.";
     attachmentButton.textContent = "Attach balloon";
     attachmentButton.disabled = true;
     releaseButton.hidden = true;
@@ -1457,6 +1468,7 @@ attachmentButton.addEventListener("click", () => {
   attachedObject = selectedObject;
   attachedBalloonCount = 1;
   balloonsRemaining -= 1;
+  waitingForNextObject = false;
   attachedObject.falling = false;
   attachedObject.vx = 0;
   attachedObject.vy = 0;
