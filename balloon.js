@@ -29,6 +29,10 @@ const LANDING_PLATFORM = {
   width: 134,
   height: 13
 };
+const MOVING_PLATFORM_TEMPLATES = [
+  { id: "lower-platform", x: 190, y: 390, width: 170, height: 14, rangeX: 92, rangeY: 0, speed: 0.9, phase: 0.4, color: "#5cb9ad" },
+  { id: "upper-platform", x: 630, y: 255, width: 150, height: 14, rangeX: 86, rangeY: 42, speed: 0.72, phase: 1.8, color: "#a18ad8" }
+];
 const MAX_ATTACHED_BALLOONS = 4;
 const BALLOON_LIFT_FORCE = 420;
 const HELPER_BALLOON_LIFT_FORCE = 190;
@@ -114,8 +118,14 @@ function drawCloud(x, y, width, height, color) {
 
 function drawScene() {
   const sky = context.createLinearGradient(0, 0, 0, HEIGHT);
-  sky.addColorStop(0, "#83d0e9");
-  sky.addColorStop(1, "#d4f1f3");
+  if (currentLevel === 1) {
+    sky.addColorStop(0, "#83d0e9");
+    sky.addColorStop(1, "#d4f1f3");
+  } else {
+    sky.addColorStop(0, "#7ebcdd");
+    sky.addColorStop(0.55, "#b9d8e8");
+    sky.addColorStop(1, "#d7d0ed");
+  }
   context.fillStyle = sky;
   context.fillRect(0, 0, WIDTH, HEIGHT);
 
@@ -132,6 +142,7 @@ function drawScene() {
   drawWalls();
   if (currentLevel > 1) drawGoal();
   drawTargetHeight();
+  drawMovingPlatforms();
   clouds.forEach(drawHazard);
   floatingObjects.forEach((object) => {
     if (object !== attachedObject) drawFloatingObject(object);
@@ -146,8 +157,9 @@ function drawScene() {
 
 function drawWalls() {
   const wallWidth = 17;
+  const wallColor = currentLevel === 2 ? "rgba(113, 92, 161, 0.3)" : "rgba(62, 151, 181, 0.24)";
 
-  context.fillStyle = "rgba(62, 151, 181, 0.24)";
+  context.fillStyle = wallColor;
   context.fillRect(0, 0, wallWidth, HEIGHT);
   context.fillRect(WIDTH - wallWidth, 0, wallWidth, HEIGHT);
 
@@ -202,6 +214,64 @@ function drawGoal() {
   context.font = "700 11px 'DM Sans', sans-serif";
   context.textAlign = "center";
   context.fillText("LAND HERE", WIDTH / 2, GOAL_Y + 4);
+}
+
+function getStagePlatforms(time = elapsed) {
+  if (currentLevel !== 2) return [];
+
+  const goalPlatform = {
+    id: "goal-platform",
+    left: LANDING_PLATFORM.left,
+    top: LANDING_PLATFORM.top,
+    width: LANDING_PLATFORM.width,
+    height: LANDING_PLATFORM.height,
+    moving: false
+  };
+  const movingPlatforms = MOVING_PLATFORM_TEMPLATES.map((platform) => {
+    const phase = time * platform.speed + platform.phase;
+    return {
+      id: platform.id,
+      left: platform.x + Math.sin(phase) * platform.rangeX,
+      top: platform.y + Math.sin(phase * 0.8) * platform.rangeY,
+      width: platform.width,
+      height: platform.height,
+      color: platform.color,
+      moving: true
+    };
+  });
+
+  return [goalPlatform, ...movingPlatforms];
+}
+
+function drawMovingPlatforms() {
+  if (currentLevel !== 2) return;
+
+  getStagePlatforms().forEach((platform) => {
+    if (!platform.moving) return;
+
+    const template = MOVING_PLATFORM_TEMPLATES.find((item) => item.id === platform.id);
+    context.save();
+    context.shadowColor = "rgba(54, 72, 108, 0.24)";
+    context.shadowBlur = 9;
+    context.shadowOffsetY = 4;
+    context.fillStyle = platform.color;
+    context.beginPath();
+    context.roundRect(platform.left, platform.top, platform.width, platform.height, 7);
+    context.fill();
+    context.shadowColor = "transparent";
+    context.shadowBlur = 0;
+    context.fillStyle = "rgba(255, 255, 255, 0.62)";
+    context.beginPath();
+    context.roundRect(platform.left + 9, platform.top + 2, platform.width - 18, 3, 2);
+    context.fill();
+
+    context.fillStyle = "rgba(255, 255, 255, 0.78)";
+    context.font = "800 8px 'DM Sans', sans-serif";
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.fillText(template.id === "lower-platform" ? "SLIDE" : "LIFT", platform.left + platform.width / 2, platform.top + 10);
+    context.restore();
+  });
 }
 
 function getTargetY() {
