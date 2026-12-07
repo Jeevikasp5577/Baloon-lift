@@ -39,6 +39,13 @@ const backgroundClouds = [
   { x: 830, y: 430, size: 0.7 }
 ];
 
+const floatingObjects = [
+  { type: "star", x: 140, y: 220, size: 21, color: "#ffd166", phase: 0.5 },
+  { type: "box", x: 790, y: 355, size: 30, color: "#72c8e8", accent: "#ff9f68", phase: 1.8 },
+  { type: "star", x: 775, y: 150, size: 16, color: "#b28dff", phase: 3.1 },
+  { type: "box", x: 165, y: 420, size: 23, color: "#ff8fa3", accent: "#ffe082", phase: 4.4 }
+];
+
 let gameState = "ready";
 let lastTime = 0;
 let elapsed = 0;
@@ -75,6 +82,7 @@ function drawScene() {
   drawWalls();
   drawGoal();
   clouds.forEach(drawHazard);
+  floatingObjects.forEach(drawFloatingObject);
   drawGround();
   drawStartZone();
   drawBalloon();
@@ -170,41 +178,124 @@ function drawHazard(cloud) {
   context.fill();
 }
 
+function drawFloatingObject(object) {
+  const bob = Math.sin(elapsed * 2 + object.phase) * 5;
+  const y = object.y + bob;
+
+  context.save();
+  context.translate(object.x, y);
+
+  if (object.type === "star") {
+    drawStar(object.size, object.color);
+    context.fillStyle = "rgba(255, 255, 255, 0.9)";
+    context.beginPath();
+    context.arc(-object.size * 0.2, -object.size * 0.3, object.size * 0.11, 0, Math.PI * 2);
+    context.fill();
+  } else {
+    drawGiftBox(object);
+  }
+
+  context.restore();
+}
+
+function drawStar(size, color) {
+  context.fillStyle = color;
+  context.strokeStyle = "rgba(107, 100, 89, 0.28)";
+  context.lineWidth = 2;
+  context.lineJoin = "round";
+  context.beginPath();
+
+  for (let point = 0; point < 10; point += 1) {
+    const radius = point % 2 === 0 ? size : size * 0.48;
+    const angle = -Math.PI / 2 + (point * Math.PI) / 5;
+    const x = Math.cos(angle) * radius;
+    const y = Math.sin(angle) * radius;
+    if (point === 0) context.moveTo(x, y);
+    else context.lineTo(x, y);
+  }
+
+  context.closePath();
+  context.fill();
+  context.stroke();
+}
+
+function drawGiftBox(object) {
+  const halfSize = object.size / 2;
+  const ribbonWidth = Math.max(5, object.size * 0.18);
+
+  context.fillStyle = "rgba(54, 91, 104, 0.18)";
+  context.beginPath();
+  context.ellipse(2, halfSize + 6, halfSize * 0.8, 4, 0, 0, Math.PI * 2);
+  context.fill();
+
+  context.fillStyle = object.color;
+  context.strokeStyle = "rgba(68, 87, 97, 0.48)";
+  context.lineWidth = 2;
+  context.beginPath();
+  context.roundRect(-halfSize, -halfSize + 3, object.size, object.size, 5);
+  context.fill();
+  context.stroke();
+
+  context.fillStyle = object.accent;
+  context.fillRect(-ribbonWidth / 2, -halfSize + 3, ribbonWidth, object.size);
+  context.fillRect(-halfSize, -ribbonWidth / 2 + 3, object.size, ribbonWidth);
+
+  context.strokeStyle = object.accent;
+  context.lineWidth = 3;
+  context.beginPath();
+  context.ellipse(-4, -halfSize, 5, 4, -0.5, Math.PI, Math.PI * 2);
+  context.ellipse(4, -halfSize, 5, 4, 0.5, Math.PI, Math.PI * 2);
+  context.stroke();
+
+  context.fillStyle = "#fff8dc";
+  context.beginPath();
+  context.arc(-5, 3, 1.5, 0, Math.PI * 2);
+  context.arc(5, 3, 1.5, 0, Math.PI * 2);
+  context.fill();
+  context.strokeStyle = "#526774";
+  context.lineWidth = 1.5;
+  context.beginPath();
+  context.arc(0, 6, 4, 0.15, Math.PI - 0.15);
+  context.stroke();
+}
+
 function drawBalloon() {
   const bob = gameState === "playing" ? Math.sin(elapsed * 5) * 2 : 0;
   const x = balloon.x;
   const y = balloon.y + bob;
 
   context.save();
-  context.strokeStyle = "#986a58";
-  context.lineWidth = 1.5;
-  context.beginPath();
-  context.moveTo(x - 7, y + 22);
-  context.lineTo(x - 5, y + 49);
-  context.moveTo(x + 7, y + 22);
-  context.lineTo(x + 5, y + 49);
-  context.stroke();
-
-  context.fillStyle = "#b77e57";
-  context.beginPath();
-  context.roundRect(x - 10, y + 46, 20, 15, 3);
-  context.fill();
-  context.fillStyle = "#d49a6c";
-  context.fillRect(x - 7, y + 48, 14, 3);
+  drawBasketSprite(x, y);
 
   const balloonGradient = context.createRadialGradient(x - 9, y - 10, 2, x, y, 31);
-  balloonGradient.addColorStop(0, "#ffb2a1");
+  balloonGradient.addColorStop(0, "#ffc4a5");
   balloonGradient.addColorStop(0.55, "#ff806b");
-  balloonGradient.addColorStop(1, "#ed5e59");
+  balloonGradient.addColorStop(1, "#e75b64");
   context.fillStyle = balloonGradient;
   context.beginPath();
   context.ellipse(x, y, 25, 31, 0, 0, Math.PI * 2);
   context.fill();
 
+  context.save();
+  context.beginPath();
+  context.ellipse(x, y, 25, 31, 0, 0, Math.PI * 2);
+  context.clip();
+  context.fillStyle = "rgba(255, 230, 151, 0.7)";
+  context.beginPath();
+  context.moveTo(x - 3, y - 30);
+  context.lineTo(x + 8, y - 30);
+  context.lineTo(x + 17, y + 28);
+  context.lineTo(x + 8, y + 30);
+  context.closePath();
+  context.fill();
+  context.restore();
+
   context.fillStyle = "rgba(255, 255, 255, 0.48)";
   context.beginPath();
-  context.ellipse(x - 9, y - 9, 4, 9, -0.4, 0, Math.PI * 2);
+  context.ellipse(x - 9, y - 10, 4, 9, -0.4, 0, Math.PI * 2);
   context.fill();
+
+  drawBalloonFace(x, y);
 
   context.fillStyle = "#df665d";
   context.beginPath();
@@ -220,6 +311,52 @@ function drawBalloon() {
     drawCloud(x, y + 67, 25, 13, "#ffffff");
   }
   context.restore();
+}
+
+function drawBasketSprite(x, y) {
+  context.strokeStyle = "#986a58";
+  context.lineWidth = 1.7;
+  context.beginPath();
+  context.moveTo(x - 7, y + 22);
+  context.lineTo(x - 5, y + 49);
+  context.moveTo(x + 7, y + 22);
+  context.lineTo(x + 5, y + 49);
+  context.stroke();
+
+  context.fillStyle = "#a96748";
+  context.beginPath();
+  context.roundRect(x - 12, y + 46, 24, 17, 4);
+  context.fill();
+  context.strokeStyle = "#f0bd77";
+  context.lineWidth = 2;
+  context.beginPath();
+  context.roundRect(x - 12, y + 46, 24, 17, 4);
+  context.stroke();
+  context.fillStyle = "#e7a963";
+  context.fillRect(x - 10, y + 49, 20, 3);
+  context.fillRect(x - 10, y + 56, 20, 2);
+  context.fillStyle = "#ffe1a3";
+  context.fillRect(x - 3, y + 49, 6, 9);
+}
+
+function drawBalloonFace(x, y) {
+  context.fillStyle = "#623f49";
+  context.beginPath();
+  context.arc(x - 7, y + 2, 2, 0, Math.PI * 2);
+  context.arc(x + 7, y + 2, 2, 0, Math.PI * 2);
+  context.fill();
+
+  context.fillStyle = "rgba(255, 224, 179, 0.82)";
+  context.beginPath();
+  context.ellipse(x - 12, y + 8, 3, 2, 0, 0, Math.PI * 2);
+  context.ellipse(x + 12, y + 8, 3, 2, 0, 0, Math.PI * 2);
+  context.fill();
+
+  context.strokeStyle = "#623f49";
+  context.lineWidth = 1.6;
+  context.beginPath();
+  context.arc(x, y + 5, 5, 0.15, Math.PI - 0.15);
+  context.stroke();
 }
 
 function drawGround() {
