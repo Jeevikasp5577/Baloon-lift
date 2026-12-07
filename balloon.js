@@ -1348,12 +1348,31 @@ function updateTargetHeightDisplay() {
 
 function updateObjectProgress() {
   const completedCount = floatingObjects.filter((object) => object.completed).length;
-  const objectStatuses = floatingObjects.map((object) => {
-    const status = object.completed ? "done" : "waiting";
-    return `${object.label} (${object.mass} wt, ${object.targetHeight} m): ${status}`;
+  const summary = document.createElement("span");
+  summary.className = "object-progress-summary";
+  summary.textContent = `Targets reached: ${completedCount}/${floatingObjects.length}`;
+
+  const list = document.createElement("ul");
+  list.className = "object-progress-list";
+  floatingObjects.forEach((object) => {
+    const item = document.createElement("li");
+    item.className = object.completed
+      ? "object-progress-item is-complete"
+      : "object-progress-item";
+
+    const label = document.createElement("span");
+    label.textContent = object.label;
+    const target = document.createElement("span");
+    target.textContent = `Target ${object.targetHeight} m`;
+    const status = document.createElement("span");
+    status.className = "object-progress-state";
+    status.textContent = object.completed ? "Done" : "Waiting";
+
+    item.append(label, target, status);
+    list.append(item);
   });
 
-  objectProgressDisplay.textContent = `Targets reached: ${completedCount}/${floatingObjects.length} · ${objectStatuses.join(" · ")}`;
+  objectProgressDisplay.replaceChildren(summary, list);
 }
 
 function checkLevelCompletion() {

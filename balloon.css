@@ -138,9 +138,48 @@ h1 span {
 }
 
 .level-instructions .object-progress {
+  display: grid;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.object-progress-summary {
   color: #678d80;
   font-size: 10px;
+  font-weight: 800;
+}
+
+.object-progress-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.object-progress-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 7px;
+  padding: 3px 7px;
+  border: 1px solid #e6eeea;
+  border-radius: 8px;
+  background: #fff;
+  color: #71878b;
+  font-size: 9px;
   font-weight: 700;
+}
+
+.object-progress-item.is-complete {
+  border-color: #b9dfcd;
+  background: #f0faf4;
+  color: #4b8c72;
+}
+
+.object-progress-state {
+  font-weight: 800;
 }
 
 .stat {
@@ -502,6 +541,10 @@ canvas {
 
   .level-instructions p {
     font-size: 10px;
+  }
+
+  .object-progress-item {
+    font-size: 9px;
   }
 
   .stat-label {
